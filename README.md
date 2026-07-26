@@ -556,10 +556,10 @@ command/formula/save-load smoke test. The workflow header documents the required
 npm trusted-publisher, environment-reviewer, and GitHub release-immutability
 settings.
 
-The blocking audit rejects high/critical findings. Two accepted moderate,
-development-only findings are documented with owners and expiry conditions in
-`docs/security-disposition.json`; no advisory package is included in the npm
-tarball.
+The blocking audit rejects high/critical findings. One accepted moderate,
+development-only `uuid` finding is documented with an owner and expiry
+condition in `docs/security-disposition.json`; no advisory package is included
+in the npm tarball.
 
 ## Licensing
 

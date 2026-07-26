@@ -205,6 +205,9 @@ Accessibility
   command errors. All ARIA attributes are set via `setAttribute`/
   `textContent` from plain cell data, never by concatenating sheet content
   into markup.
+- Fixed incremental cell rendering to refresh `aria-readonly`, `aria-invalid`,
+  and the plain-text accessible name directly from the cell model instead of
+  depending on a later full-grid render.
 
 Formal verification
 - Expanded the LemmaScript proof surface with facades for dynamic-array spill,
@@ -395,9 +398,9 @@ Release engineering and dependencies
 - Pinned third-party GitHub Actions to exact commits and applied
   least-privilege permissions, explicit timeouts, and non-cancelling release
   concurrency.
-- Reduced the development dependency audit from six findings
-  (2 high, 3 moderate, 1 low) to two accepted moderate, development-only
-  findings. Their dependency paths, reachability, mitigations, ownership, and
+- Reduced the development dependency audit from eight findings
+  (4 high, 3 moderate, 1 low) to one accepted moderate, development-only
+  finding. Its dependency path, reachability, mitigation, ownership, and
   re-audit conditions are recorded in `docs/security-disposition.json`; no
   advisory package is shipped in the npm tarball.
 

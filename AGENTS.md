@@ -757,9 +757,9 @@ irreversible, and deleting the release would destroy evidence.
 ### Dependency audit
 
 `vp pm audit --level high` is release-blocking. `vp pm audit --level low` is the
-full review input. Two moderate dev-only findings are currently accepted in
-`docs/security-disposition.json`; each has an owner and time/upstream-triggered
-expiry. Re-audit whenever dependencies change or an expiry condition fires.
+full review input. One moderate dev-only `uuid` finding is currently accepted in
+`docs/security-disposition.json`; it has an owner and time/upstream-triggered
+expiry. Re-audit whenever dependencies change or the expiry condition fires.
 No advisory package is included in the npm tarball.
 
 GitHub Actions must remain pinned to exact commit SHAs with version comments,

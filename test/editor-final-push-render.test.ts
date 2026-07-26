@@ -268,6 +268,86 @@ test("ReplaceCell and UpdateCellCSS enumerate cssText and non-cssText style keys
   teardownEditor(SC, editor);
 });
 
+test("ReplaceCell synchronizes model-backed ARIA state during incremental renders", async () => {
+  const SC = await loadSocialCalc();
+  const { control } = await newControl(SC, "render-incremental-aria");
+  const editor = control.editor;
+  const modelCell = new SC.Cell("A1");
+  modelCell.datavalue = "<b>plain value</b>";
+  modelCell.readonly = true;
+  modelCell.errors = "e#VALUE!";
+  editor.context.sheetobj.cells.A1 = modelCell;
+
+  const fullElement = editor.context.RenderCell(
+    1,
+    1,
+    0,
+    0,
+    false,
+    editor.context.defaultHTMLlinkstyle,
+  ) as HTMLElement;
+
+  const targetElement = document.createElement("td");
+  targetElement.setAttribute("aria-readonly", "false");
+  targetElement.setAttribute("aria-label", "stale");
+  const renderedCell: SocialCalc.RenderedCellRef = {
+    element: targetElement,
+    rowpane: 0,
+    colpane: 0,
+  };
+
+  SC.ReplaceCell(editor, renderedCell, 1, 1);
+  expect([
+    targetElement.getAttribute("aria-readonly"),
+    targetElement.getAttribute("aria-invalid"),
+    targetElement.getAttribute("aria-label"),
+  ]).toEqual([
+    fullElement.getAttribute("aria-readonly"),
+    fullElement.getAttribute("aria-invalid"),
+    fullElement.getAttribute("aria-label"),
+  ]);
+  expect(targetElement.getAttribute("aria-readonly")).toBe("true");
+  expect(targetElement.getAttribute("aria-invalid")).toBe("true");
+  expect(targetElement.getAttribute("aria-label")).toBe("A1: <b>plain value</b>");
+
+  modelCell.datavalue = "";
+  modelCell.readonly = false;
+  modelCell.errors = "";
+  const updatedFullElement = editor.context.RenderCell(
+    1,
+    1,
+    0,
+    0,
+    false,
+    editor.context.defaultHTMLlinkstyle,
+  ) as HTMLElement;
+  SC.ReplaceCell(editor, renderedCell, 1, 1);
+  expect(targetElement.getAttribute("aria-readonly")).toBe("false");
+  expect(targetElement.getAttribute("aria-invalid")).toBeNull();
+  expect(targetElement.getAttribute("aria-label")).toBe("A1");
+  expect([
+    targetElement.getAttribute("aria-readonly"),
+    targetElement.getAttribute("aria-invalid"),
+    targetElement.getAttribute("aria-label"),
+  ]).toEqual([
+    updatedFullElement.getAttribute("aria-readonly"),
+    updatedFullElement.getAttribute("aria-invalid"),
+    updatedFullElement.getAttribute("aria-label"),
+  ]);
+
+  const missingElement = document.createElement("td");
+  SC.ReplaceCell(
+    editor,
+    { element: missingElement, rowpane: 0, colpane: 0 } as SocialCalc.RenderedCellRef,
+    5,
+    5,
+  );
+  expect(missingElement.getAttribute("aria-readonly")).toBe("false");
+  expect(missingElement.getAttribute("aria-invalid")).toBeNull();
+  expect(missingElement.getAttribute("aria-label")).toBe("E5");
+  teardownEditor(SC, editor);
+});
+
 test("SetECellHeaders tolerates missing row and column header cells in the fullgrid body shape", async () => {
   const SC = await loadSocialCalc();
   const { control } = await newControl(SC, "render-headercell-falsy");

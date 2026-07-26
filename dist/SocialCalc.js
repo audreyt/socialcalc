@@ -13698,6 +13698,22 @@ More comments yet to come...
       for (a in newelement.style) {
         if (newelement.style[a] != 'cssText') cell.element.style[a] = newelement.style[a];
       }
+      var coord = TableEditorSC.crToCoord(col, row);
+      var sheetcell = editor.context.sheetobj.cells[coord];
+      var datavalue = sheetcell ? sheetcell.datavalue : null;
+      cell.element.setAttribute(
+        'aria-readonly',
+        sheetcell && sheetcell.readonly ? 'true' : 'false',
+      );
+      if (sheetcell && sheetcell.errors) {
+        cell.element.setAttribute('aria-invalid', 'true');
+      } else {
+        cell.element.removeAttribute('aria-invalid');
+      }
+      cell.element.setAttribute(
+        'aria-label',
+        coord + (datavalue != null && datavalue !== '' ? ': ' + datavalue : ''),
+      );
     }
   };
   TableEditorSC.UpdateCellCSS = function (editor, cell, row, col) {

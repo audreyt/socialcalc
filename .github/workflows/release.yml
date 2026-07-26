@@ -32,8 +32,8 @@ name: Release
 # the two results (refusing to release a non-deterministic build), retains
 # exactly one, records its SHA-256 and npm integrity hash, captures a
 # non-blocking moderate-severity dependency audit snapshot (scoped to the
-# two documented, time-bounded dispositions in
-# docs/security-disposition.json), and uploads that one tarball plus its
+# documented, time-bounded disposition in docs/security-disposition.json),
+# and uploads that one tarball plus its
 # integrity manifest and the audit snapshot as a single build artifact.
 #
 # Because `package` requires every one of the five gate jobs to succeed,
@@ -181,7 +181,7 @@ jobs:
         run: |
           set -euo pipefail
           # Fails the release if any high or critical finding is present.
-          # Currently 0 (all 2 high findings this repo carried were fixed via
+          # Currently 0 (all 4 high findings this repo carried were fixed via
           # package.json "overrides" — see docs/security-disposition.json
           # "summary.fixed"). This step exits non-zero on a real regression;
           # it is not a snapshot, it gates the release.
@@ -418,11 +418,10 @@ jobs:
       - name: Dependency audit — moderate snapshot (recorded, non-blocking)
         run: |
           set -euo pipefail
-          # Captured solely to evidence the two documented, time-bounded
-          # moderate dispositions in docs/security-disposition.json
-          # (brace-expansion GHSA-jxxr-4gwj-5jf2, uuid GHSA-w5hq-g745-h8pq —
-          # each carries its own re-audit expiryCondition there). Both are
-          # devDependency-only and never reach the published npm tarball;
+          # Captured solely to evidence the documented, time-bounded
+          # moderate disposition in docs/security-disposition.json
+          # (uuid GHSA-w5hq-g745-h8pq, with its re-audit expiryCondition).
+          # It is devDependency-only and never reaches the published npm tarball;
           # this step does not gate the release (the blocking high/critical
           # gate already ran in the `core` job), it archives the raw report
           # for the next human re-audit against that disposition file's
@@ -430,7 +429,7 @@ jobs:
           vp pm audit --level low --json > dist-release/audit.json 2>dist-release/audit.log || true
           {
             echo "### Dependency audit — moderate snapshot (vp pm audit --level low)"
-            echo "Non-blocking; compare against docs/security-disposition.json's two accepted, time-bounded moderate dispositions."
+            echo "Non-blocking; compare against docs/security-disposition.json's accepted, time-bounded moderate disposition."
             echo '```json'
             cat dist-release/audit.json
             echo '```'
