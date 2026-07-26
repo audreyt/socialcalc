@@ -1,3 +1,10 @@
+Changes
+=======
+
+This file is organised in reverse-chronological order: newest releases first,
+with the original 2007–2010 development log preserved verbatim at the bottom.
+
+
 ==============================================================================
 v3.2.0 — 2026-07-23
 ==============================================================================
@@ -207,13 +214,6 @@ Formal verification
 - The release now documents 20 proof-bearing facades and 194 total Dafny VCs,
   up from the prior 48; the original A1, evaluation-operations, lookup-result,
   and number-parse facades remain part of that total.
-
-Changes
-=======
-
-This file is organised in reverse-chronological order: newest releases first,
-with the original 2007–2010 development log preserved verbatim at the bottom.
-
 
 ==============================================================================
 v3.1.0 — 2026-07-14

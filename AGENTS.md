@@ -251,7 +251,7 @@ vp test
 start. `build.ts` instruments each original `js/*.ts` source, assembles
 `dist/SocialCalc.instrumented.js` under the normal UMD wrapper, and writes
 counters to `globalThis.__VITEST_COVERAGE__`. The default gate includes the
-thirteen shipping modules plus the four LemmaScript facades and requires
+sixteen shipping modules plus the twenty LemmaScript facades and requires
 100/100/100/100.
 
 The instrumented bundle is gitignored and never shipped. Ordinary `vp build`
@@ -560,7 +560,9 @@ facade.test.ts` cross-checks every function against its shipping
 
 ## Mutation testing
 
-Stryker covers all thirteen shipping modules with no mutator exclusions.
+Stryker covers thirteen of the sixteen shipping modules with no mutator
+exclusions; `js/workbook.ts`, `js/socialcalcdatavalidation.ts`, and
+`js/workbook-ui.ts` ship in the bundle but carry no measured baseline yet.
 `stryker-file.mjs` is the source of truth for target modules, owned test
 subsets, and release-matrix shard descriptors. `.github/workflows/mutation.yml`
 derives its full matrix from `mutationMatrixLegs()` (which expands
@@ -664,7 +666,7 @@ shipping artifacts.
 
 ## TypeScript and declarations
 
-All thirteen core implementation modules are intended to typecheck:
+All sixteen core implementation modules are intended to typecheck:
 
 - `formatnumber2.ts`
 - `formula-parse.ts`
@@ -679,6 +681,9 @@ All thirteen core implementation modules are intended to typecheck:
 - `socialcalctableeditor.ts`
 - `socialcalcviewer.ts`
 - `socialcalcpopup.ts`
+- `workbook.ts`
+- `socialcalcdatavalidation.ts`
+- `workbook-ui.ts`
 
 Keep this statement honest. Tighten `any` bridges when a runtime/public surface
 requires it; do not claim an ES-module rewrite or complete public typing that

@@ -354,7 +354,7 @@ Default `vp test` global setup builds `dist/SocialCalc.instrumented.js` from
 the current source tree before workers start. The shared loader executes that
 UMD through `vm.Script`; Istanbul collects its source counters and enforces
 **100 / 100 / 100 / 100** statements, branches, functions, and lines across
-all thirteen shipping modules and the four LemmaScript facades.
+all sixteen shipping modules and the twenty LemmaScript facades.
 
 `vp run test:coverage` remains the explicit V8 diagnostic. Its build appends a
 source-map reference to the generated UMD so V8 ranges can be attributed back
@@ -476,7 +476,9 @@ over proof-bearing models; use the regeneration command so proof bodies survive.
 
 ## Mutation testing
 
-Stryker mutates all thirteen shipping modules with no mutator exclusions.
+Stryker mutates thirteen of the sixteen shipping modules with no mutator
+exclusions. `js/workbook.ts`, `js/socialcalcdatavalidation.ts`, and
+`js/workbook-ui.ts` ship in the bundle but carry no measured baseline yet.
 String, regex, CSS, and format-table mutations remain observable behavior and
 are scored rather than filtered.
 
