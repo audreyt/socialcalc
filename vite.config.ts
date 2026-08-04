@@ -1,7 +1,13 @@
+import { availableParallelism } from "node:os";
+
 import { defineConfig } from "vite-plus";
 
 import { socialCalcBuildInput, socialCalcBuildPlugin } from "./build";
 import { thresholdContract } from "./coverage-thresholds.mjs";
+// The suite mixes CPU-heavy formula checks with VM startup and status waits.
+// A bounded 2.2x fork pool minimizes the measured tail without making
+// low-core CI inherit a workstation-specific worker count.
+const testMaxWorkers = Math.min(40, Math.ceil(availableParallelism() * 2.2));
 
 const v8Mode = process.env.SOCIALCALC_COVERAGE === "1";
 const istanbulMode = !v8Mode;
@@ -54,7 +60,7 @@ export default defineConfig({
   },
   plugins: [socialCalcBuildPlugin()],
   test: {
-    maxWorkers: 40,
+    maxWorkers: testMaxWorkers,
     coverage: istanbulMode
       ? {
           // The default gate uses source counters injected into a fresh UMD by
