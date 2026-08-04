@@ -54,6 +54,7 @@ export default defineConfig({
   },
   plugins: [socialCalcBuildPlugin()],
   test: {
+    maxWorkers: 18,
     coverage: istanbulMode
       ? {
           // The default gate uses source counters injected into a fresh UMD by
