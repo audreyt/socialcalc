@@ -41,6 +41,7 @@ export default defineConfig({
     },
   },
   fmt: {
+    ignorePatterns: ["js/*.generated.js"],
     overrides: [
       {
         files: ["dist/SocialCalc.js"],
@@ -51,7 +52,7 @@ export default defineConfig({
     ],
   },
   lint: {
-    ignorePatterns: ["dist/**"],
+    ignorePatterns: ["dist/**", "js/*.generated.js"],
     options: {
       denyWarnings: true,
       typeAware: true,

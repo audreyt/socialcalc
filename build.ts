@@ -142,6 +142,7 @@ const coreFiles = [
   "formula1.js",
   "formula-parse.ts",
   "formula-operand.ts",
+  "formula-ref-kernel.generated.js",
   "formula-ref.ts",
   "workbook.ts",
   "socialcalcdatavalidation.ts",
@@ -187,6 +188,10 @@ function assertMinified(filename: string, result: MinifyResult) {
     );
   }
   return result.code;
+}
+
+function isGeneratedSource(name: string): boolean {
+  return name.endsWith(".generated.js");
 }
 
 function resolveJsSource(name: string): string {
@@ -248,9 +253,19 @@ async function readJsSource(name: string, modes: BuildModes): Promise<CoreSource
   const sourcePath = join(jsDir, resolved);
   const text = await readFile(sourcePath, "utf8");
   if (!resolved.endsWith(".ts")) {
+    if (isGeneratedSource(resolved)) {
+      // Generated Bend kernels are not hand-written source: include them
+      // uninstrumented in the Istanbul bundle and omit them from coverage
+      // and source maps, without weakening the instrumentedCode check for
+      // real sources.
+      return {
+        code: text,
+        ...(modes.istanbulMode ? { instrumentedCode: text } : {}),
+      };
+    }
     // No `.ts` sibling exists for this entry: nothing to transform, and
-    // (today, this branch is unreachable — every coreFiles entry resolves
-    // to a `.ts` sibling) no sourcemap to attribute coverage back to.
+    // (today, this branch is unreachable — every non-generated coreFiles entry
+    // resolves to a `.ts` sibling) no sourcemap to attribute coverage back to.
     return { code: text };
   }
 
