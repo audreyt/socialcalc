@@ -7,8 +7,15 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 
 const BEND = {
@@ -55,7 +62,8 @@ async function main() {
     );
   }
 
-  const scratch = mkdtempSync(join(tmpdir(), "install-bend-"));
+  mkdirSync(targetDir, { recursive: true });
+  const scratch = mkdtempSync(join(targetDir, ".install-bend-"));
   try {
     const archivePath = join(scratch, "bend.tar.gz");
     writeFileSync(archivePath, bytes, { mode: 0o600 });
@@ -79,17 +87,30 @@ async function main() {
       "Bend compiler bundle",
     );
 
-    mkdirSync(targetDir, { recursive: true });
     const installRoot = join(targetDir, `bend-${BEND.version}`);
-    rmSync(installRoot, { recursive: true, force: true });
-    renameSync(stagedRoot, installRoot);
-
     const bundlePath = join(installRoot, "bend2", "main.bundle.mjs");
-    const launcherPath = join(targetDir, "bend");
-    writeFileSync(launcherPath, `#!/bin/sh\nexec bun ${shellQuote(bundlePath)} "$@"\n`, {
+    const stagedLauncher = join(scratch, "bend");
+    writeFileSync(stagedLauncher, `#!/bin/sh\nexec bun ${shellQuote(bundlePath)} "$@"\n`, {
       mode: 0o755,
     });
-    chmodSync(launcherPath, 0o755);
+    chmodSync(stagedLauncher, 0o755);
+
+    const oldRoot = join(scratch, "previous");
+    const hadPrevious = existsSync(installRoot);
+    if (hadPrevious) {
+      renameSync(installRoot, oldRoot);
+    }
+    try {
+      renameSync(stagedRoot, installRoot);
+    } catch (error) {
+      if (hadPrevious && existsSync(oldRoot) && !existsSync(installRoot)) {
+        renameSync(oldRoot, installRoot);
+      }
+      throw error;
+    }
+
+    const launcherPath = join(targetDir, "bend");
+    renameSync(stagedLauncher, launcherPath);
 
     console.log(`Installed Bend ${BEND.version} (${BEND.revision}) to ${launcherPath}`);
   } finally {

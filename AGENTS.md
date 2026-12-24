@@ -748,7 +748,7 @@ The contract verifies:
 A `v*` tag runs five independent required gates:
 
 1. core: `vp check` (format, lint, types), strict typecheck, build, Vitest,
-   credibility, Dafny, Lean generation, blocking high/critical audit;
+   credibility, Dafny, Lean generation, Bend core verification, blocking high/critical audit;
 2. merged source coverage;
 3. full thirteen-module mutation matrix and release-gate aggregation;
 4. Chromium/Firefox/WebKit Playwright;
