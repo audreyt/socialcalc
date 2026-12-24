@@ -29415,13 +29415,13 @@ More comments yet to come...
       by: clampNat(offset),
     };
   }
-  function toKernelList(parseinfo, bigDelta, movedto) {
+  function toKernelList(parseinfo, movedto) {
     const tokentype = SocialCalc.Formula.TokenType;
     const token_op = tokentype.op;
     const token_coord = tokentype.coord;
     let tokList = KERNEL_NIL;
     let refList = KERNEL_NIL;
-    let origRows = null;
+    const rows = [];
     for (let i = parseinfo.length - 1; i >= 0; i--) {
       const token = parseinfo[i];
       const ttype = token.type;
@@ -29430,32 +29430,26 @@ More comments yet to come...
       let to = KERNEL_NONE;
       if (ttype === token_coord) {
         const cr = FormulaRefRoot.coordToCr(ttext);
-        const origRow = cr.row;
-        const inRow = origRow > ROW_LIMIT ? ROW_LIMIT : origRow;
-        let trackRow;
+        let row = cr.row;
+        const inRow = clampNat(row);
+        let clampedRow = inRow;
         if (movedto !== undefined) {
-          const moved = movedto[FormulaRefRoot.crToCoord(cr.col, origRow)];
+          const moved = movedto[FormulaRefRoot.crToCoord(cr.col, row)];
           if (moved) {
             const target = FormulaRefRoot.coordToCr(moved);
-            const targetRow = target.row;
-            const inTargetRow = clampNat(targetRow);
-            if (targetRow !== inTargetRow) trackRow = targetRow;
+            row = target.row;
+            clampedRow = clampNat(row);
             to = {
               $: 'Some',
               value: {
                 $: 'Spot',
                 col: target.col,
-                row: inTargetRow,
+                row: clampedRow,
               },
             };
           }
-        } else if (origRow > ROW_LIMIT || bigDelta) {
-          trackRow = origRow;
         }
-        if (trackRow !== undefined) {
-          if (origRows === null) origRows = {};
-          origRows[i] = trackRow;
-        }
+        rows.push(row, clampedRow);
         tok = {
           $: 'Cell',
           acol: ttext.charCodeAt(0) === 36,
@@ -29489,39 +29483,36 @@ More comments yet to come...
     return {
       tokList,
       refList,
-      origRows,
+      rows,
     };
   }
-  function printKernelResult(parseinfo, results, origRows, rowDelta) {
+  function printKernelResult(parseinfo, results, rows, rowoffset) {
     const scf = SocialCalc.Formula;
     const tokentype = scf.TokenType;
     const token_op = tokentype.op;
     const token_string = tokentype.string;
+    const token_coord = tokentype.coord;
     const tokenOpExpansion = scf.TokenOpExpansion;
     const letters = FormulaRefRoot.letters;
+    const excess = Math.max(0, rowoffset - ROW_LIMIT);
     let out = '';
     let cur = results;
+    let rIdx = rows.length;
     for (let i = 0; cur.$ === 'Con'; i++, cur = cur.tail) {
+      const orig = parseinfo[i];
+      const ttype = orig.type;
+      if (ttype === token_coord) rIdx -= 2;
       const item = cur.head;
       const tok = item.$ === 'Some' ? item.value : item;
       if (tok.$ === 'Cell') {
-        let outRow = tok.row;
-        if (origRows !== null) {
-          const origRow = origRows[i];
-          if (origRow !== undefined) {
-            const inRow = clampNat(origRow);
-            outRow = tok.row === inRow ? origRow : origRow + rowDelta;
-          }
-        }
         if (tok.acol) out += '$';
         out += letters[tok.col - 1] || FormulaRefRoot.rcColname(tok.col);
         if (tok.arow) out += '$';
-        out += outRow;
+        const step = tok.row - rows[rIdx + 1];
+        out += rows[rIdx] + (step + (step > 0 ? excess : 0));
       } else if (tok.$ === 'Dead') {
         out += '#REF!';
       } else {
-        const orig = parseinfo[i];
-        const ttype = orig.type;
         const ttext = orig.text;
         if (ttype === token_string) {
           out += quoteFormulaString(ttext);
@@ -29536,7 +29527,7 @@ More comments yet to come...
   }
   FormulaRefRoot.OffsetFormulaCoords = function (formula, coloffset, rowoffset, band) {
     const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
-    const { tokList, origRows } = toKernelList(parseinfo, Math.abs(rowoffset) > ROW_LIMIT);
+    const { tokList, rows } = toKernelList(parseinfo);
     let kBand = KERNEL_NONE;
     if (band) {
       const hasCol = band.startCol != null && band.endCol != null;
@@ -29558,23 +29549,23 @@ More comments yet to come...
       makeShift(rowoffset),
       kBand,
     );
-    return printKernelResult(parseinfo, result, origRows, rowoffset);
+    return printKernelResult(parseinfo, result, rows, rowoffset);
   };
   FormulaRefRoot.AdjustFormulaCoords = function (formula, col, coloffset, row, rowoffset) {
     const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
-    const { tokList, origRows } = toKernelList(parseinfo, Math.abs(rowoffset) > ROW_LIMIT);
+    const { tokList, rows } = toKernelList(parseinfo);
     const result = FormulaRefKernel.adjust(
       tokList,
       makeEdit(col, coloffset),
       makeEdit(row, rowoffset),
     );
-    return printKernelResult(parseinfo, result, origRows, rowoffset);
+    return printKernelResult(parseinfo, result, rows, rowoffset);
   };
   FormulaRefRoot.ReplaceFormulaCoords = function (formula, movedto) {
     const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
-    const { refList, origRows } = toKernelList(parseinfo, false, movedto);
+    const { refList, rows } = toKernelList(parseinfo, movedto);
     const result = FormulaRefKernel.replace(refList);
-    return printKernelResult(parseinfo, result, origRows, 0);
+    return printKernelResult(parseinfo, result, rows, 0);
   };
   function isBareIdentifierSheetName(name) {
     return (

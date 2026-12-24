@@ -254,4 +254,31 @@ describe("fixed cases beyond oracle 3.0.8", () => {
     expect(candidate.AdjustFormulaCoords(`A${r21}`, 1, 0, 1e21, -1e20)).toBe("#REF!");
     expect(candidate.OffsetFormulaCoords(`A${r21}`, 1, 5)).toBe("B1e+21");
   });
+
+  test("50,000-reference formula survives Offset, Adjust, and Replace without stack overflow", async () => {
+    const { candidate } = await loadPair();
+    const count = 50000;
+    const refs: string[] = [];
+    for (let i = 0; i < count; i++) refs.push(`A${i + 1}`);
+    const formula = refs.join("+");
+
+    const offsetParts = candidate.OffsetFormulaCoords(formula, 1, 2).split("+");
+    expect(offsetParts).toHaveLength(count);
+    expect(offsetParts[0]).toBe("B3");
+    expect(offsetParts[count - 1]).toBe("B50002");
+
+    const adjustParts = candidate.AdjustFormulaCoords(formula, 1, 1, 2, -1).split("+");
+    expect(adjustParts).toHaveLength(count);
+    expect(adjustParts[0]).toBe("B1");
+    expect(adjustParts[1]).toBe("#REF!");
+    expect(adjustParts[count - 1]).toBe("B49999");
+
+    const replaceParts = candidate
+      .ReplaceFormulaCoords(formula, { A1: "Z10", A50000: "AA99999" })
+      .split("+");
+    expect(replaceParts).toHaveLength(count);
+    expect(replaceParts[0]).toBe("Z10");
+    expect(replaceParts[1]).toBe("A2");
+    expect(replaceParts[count - 1]).toBe("AA99999");
+  });
 });

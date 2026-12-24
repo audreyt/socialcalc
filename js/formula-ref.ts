@@ -241,13 +241,14 @@ function quoteFormulaString(text: string): string {
   return '"' + escaped + '"';
 }
 
-// Bend Nats are integers in 0..2^48-1 and emitted additions throw above that.
-// Clamping every Nat passed to the kernel to ROW_LIMIT (2^47-1) keeps all
-// kernel sums within range; rows above ROW_LIMIT (or calls whose row offset
-// exceeds ROW_LIMIT) hand the kernel a clamped stand-in and reconstruct the
-// real row with JS double arithmetic when the kernel moves it. When both a
-// reference's row and the edit position or band edge exceed ROW_LIMIT, both
-// clamp to ROW_LIMIT and compare equal inside the kernel.
+// Bend Nats live in 0..2^48-1 and emitted additions throw past that, so
+// clampNat clamps every host Nat to ROW_LIMIT (2^47-1). Results are exact for
+// references, edits, bands, and offsets up to ROW_LIMIT, for insertions and
+// upward row shifts past ROW_LIMIT (reconstructed with the clamped excess),
+// and for larger rows moved by small edits below ROW_LIMIT; edit positions,
+// band edges, and downward shifts or deletes past ROW_LIMIT — or deletes and
+// down-shifts reaching ROW_LIMIT against a row above it — are clamped and
+// therefore inexact.
 const ROW_LIMIT = 140737488355327; // 2^47 - 1
 
 const TOK_BANG: FormulaRefKernelTypes.Tok = { $: "Bang" };
@@ -275,19 +276,13 @@ function makeShift(offset: number): FormulaRefKernelTypes.Shift {
   return { $: "Up", by: clampNat(offset) };
 }
 
-type OrigRowMap = { [index: number]: number };
-
-function toKernelList(
-  parseinfo: SocialCalc.FormulaParseToken[],
-  bigDelta: boolean,
-  movedto?: MovedToMap,
-) {
+function toKernelList(parseinfo: SocialCalc.FormulaParseToken[], movedto?: MovedToMap) {
   const tokentype = SocialCalc.Formula.TokenType;
   const token_op = tokentype.op;
   const token_coord = tokentype.coord;
   let tokList: FormulaRefKernelTypes.List<FormulaRefKernelTypes.Tok> = KERNEL_NIL;
   let refList: FormulaRefKernelTypes.List<FormulaRefKernelTypes.Ref> = KERNEL_NIL;
-  let origRows: OrigRowMap | null = null;
+  const rows: number[] = [];
 
   for (let i = parseinfo.length - 1; i >= 0; i--) {
     const token = parseinfo[i]!;
@@ -298,25 +293,19 @@ function toKernelList(
 
     if (ttype === token_coord) {
       const cr = FormulaRefRoot.coordToCr(ttext);
-      const origRow = cr.row;
-      const inRow = origRow > ROW_LIMIT ? ROW_LIMIT : origRow;
-      let trackRow: number | undefined;
+      let row = cr.row;
+      const inRow = clampNat(row);
+      let clampedRow = inRow;
       if (movedto !== undefined) {
-        const moved = movedto[FormulaRefRoot.crToCoord(cr.col, origRow)];
+        const moved = movedto[FormulaRefRoot.crToCoord(cr.col, row)];
         if (moved) {
           const target = FormulaRefRoot.coordToCr(moved);
-          const targetRow = target.row;
-          const inTargetRow = clampNat(targetRow);
-          if (targetRow !== inTargetRow) trackRow = targetRow;
-          to = { $: "Some", value: { $: "Spot", col: target.col, row: inTargetRow } };
+          row = target.row;
+          clampedRow = clampNat(row);
+          to = { $: "Some", value: { $: "Spot", col: target.col, row: clampedRow } };
         }
-      } else if (origRow > ROW_LIMIT || bigDelta) {
-        trackRow = origRow;
       }
-      if (trackRow !== undefined) {
-        if (origRows === null) origRows = {};
-        origRows[i] = trackRow;
-      }
+      rows.push(row, clampedRow);
       tok = {
         $: "Cell",
         acol: ttext.charCodeAt(0) === 36,
@@ -337,7 +326,7 @@ function toKernelList(
     }
   }
 
-  return { tokList, refList, origRows };
+  return { tokList, refList, rows };
 }
 
 function printKernelResult(
@@ -345,41 +334,39 @@ function printKernelResult(
   results: FormulaRefKernelTypes.List<
     FormulaRefKernelTypes.Tok | FormulaRefKernelTypes.Maybe<FormulaRefKernelTypes.Tok>
   >,
-  origRows: OrigRowMap | null,
-  rowDelta: number,
+  rows: number[],
+  rowoffset: number,
 ): string {
   const scf = SocialCalc.Formula;
   const tokentype = scf.TokenType;
   const token_op = tokentype.op;
   const token_string = tokentype.string;
+  const token_coord = tokentype.coord;
   const tokenOpExpansion = scf.TokenOpExpansion;
   const letters = FormulaRefRoot.letters;
+  // The part of an upward row move that clampNat hid from the kernel; 0 for every ordinary offset.
+  const excess = Math.max(0, rowoffset - ROW_LIMIT);
 
   let out = "";
   let cur = results;
+  let rIdx = rows.length;
   for (let i = 0; cur.$ === "Con"; i++, cur = cur.tail) {
+    const orig = parseinfo[i]!;
+    const ttype = orig.type;
+    if (ttype === token_coord) rIdx -= 2;
     const item = cur.head;
     const tok = item.$ === "Some" ? item.value : item;
     if (tok.$ === "Cell") {
-      let outRow = tok.row;
-      if (origRows !== null) {
-        const origRow = origRows[i];
-        if (origRow !== undefined) {
-          const inRow = clampNat(origRow);
-          outRow = tok.row === inRow ? origRow : origRow + rowDelta;
-        }
-      }
       if (tok.acol) out += "$";
       // Fast-path A..Z via letters[] avoids rcColname's String.fromCharCode
       // overhead per cell, keeping OffsetFormulaCoords (band) under 1.5x.
       out += letters[tok.col - 1] || FormulaRefRoot.rcColname(tok.col);
       if (tok.arow) out += "$";
-      out += outRow;
+      const step = tok.row - rows[rIdx + 1]!;
+      out += rows[rIdx]! + (step + (step > 0 ? excess : 0));
     } else if (tok.$ === "Dead") {
       out += "#REF!";
     } else {
-      const orig = parseinfo[i]!;
-      const ttype = orig.type;
       const ttext = orig.text;
       if (ttype === token_string) {
         out += quoteFormulaString(ttext);
@@ -401,7 +388,7 @@ FormulaRefRoot.OffsetFormulaCoords = function (
   band?: { startCol?: number; endCol?: number; startRow?: number; endRow?: number },
 ): string {
   const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
-  const { tokList, origRows } = toKernelList(parseinfo, Math.abs(rowoffset) > ROW_LIMIT);
+  const { tokList, rows } = toKernelList(parseinfo);
   let kBand: FormulaRefKernelTypes.Maybe<FormulaRefKernelTypes.Band> = KERNEL_NONE;
   if (band) {
     const hasCol = band.startCol != null && band.endCol != null;
@@ -423,7 +410,7 @@ FormulaRefRoot.OffsetFormulaCoords = function (
     makeShift(rowoffset),
     kBand,
   );
-  return printKernelResult(parseinfo, result, origRows, rowoffset);
+  return printKernelResult(parseinfo, result, rows, rowoffset);
 };
 
 FormulaRefRoot.AdjustFormulaCoords = function (
@@ -434,20 +421,20 @@ FormulaRefRoot.AdjustFormulaCoords = function (
   rowoffset: number,
 ): string {
   const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
-  const { tokList, origRows } = toKernelList(parseinfo, Math.abs(rowoffset) > ROW_LIMIT);
+  const { tokList, rows } = toKernelList(parseinfo);
   const result = FormulaRefKernel.adjust(
     tokList,
     makeEdit(col, coloffset),
     makeEdit(row, rowoffset),
   );
-  return printKernelResult(parseinfo, result, origRows, rowoffset);
+  return printKernelResult(parseinfo, result, rows, rowoffset);
 };
 
 FormulaRefRoot.ReplaceFormulaCoords = function (formula: string, movedto: MovedToMap): string {
   const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
-  const { refList, origRows } = toKernelList(parseinfo, false, movedto);
+  const { refList, rows } = toKernelList(parseinfo, movedto);
   const result = FormulaRefKernel.replace(refList);
-  return printKernelResult(parseinfo, result, origRows, 0);
+  return printKernelResult(parseinfo, result, rows, 0);
 };
 
 // LemmaScript invariants (workbook rename/delete rewrite):

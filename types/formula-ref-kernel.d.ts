@@ -1,6 +1,7 @@
 // Ambient declarations for the Bend-emitted FormulaRefKernel global script
 // (js/formula-ref-kernel.generated.js). Lives under types/ so internal
 // TypeScript sources see it without publishing it in package.json "files".
+// Numeric fields are unchecked Bend Nats (negatives/fractions silently misbehave; only additions throw past 2^48-1): pass integers in 0..ROW_LIMIT via clampNat.
 
 declare namespace FormulaRefKernelTypes {
   export type List<T> = { $: "Nil" } | { $: "Con"; head: T; tail: List<T> };

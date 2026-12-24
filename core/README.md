@@ -41,6 +41,10 @@ Verified Bend 2 kernels compiled to JavaScript and bundled into SocialCalc.
 - Bend's JavaScript emitter (`bend kernel.bend -o ...`).
 - The TypeScript host (`js/formula-ref.ts`), tokenization, `ROW_LIMIT`
   reconstruction, and printing.
+- Stack depth / tail recursion: a non-tail-recursive kernel can satisfy every
+  law and still overflow the JS call stack around 3,000 references (guarded by
+  the 50,000-reference test in
+  `test/differential/reference-rewriting-generated.test.ts`).
 - Any behavior no law states.
 
 The proofs cover only the `.bend` files; Bend's JavaScript backend and Oxc
@@ -55,10 +59,12 @@ when it does, run `vp run core:build`.
   `adjust`, `offset`, and `replace` tail recursive.
 - **Independent specs.** Never measure the kernel with the kernel's own
   functions in `LAWS.bend`; define spec helpers from `Base` and data types.
-- **`Nat` ceiling.** Emitted JS `Nat` values are limited to `0..2^48 - 1` and
-  throw outside that range. `js/formula-ref.ts` clamps inputs to `ROW_LIMIT`
-  (`2^47 - 1`) so kernel sums stay in range, and reconstructs moved rows above
-  `ROW_LIMIT` in JS.
+- **`Nat` ceiling.** Only the result of an emitted addition (`nat_chk`) is
+  checked against `2^48 - 1`; numbers inside constructors (`Tok`, `Edit`,
+  `Shift`, `Band`, `Spot`) are not checked at all, so a negative or fractional
+  number produces a silent wrong answer. The host must pass only whole numbers
+  in `0..ROW_LIMIT` (`2^47 - 1`), which `clampNat` in `js/formula-ref.ts`
+  enforces so every kernel addition stays within `2^48 - 1`.
 - **Lean 4.34.0.** A clean machine needs Lean 4.34.0 on `PATH` for
   `bend --verdict`.
 - **Pinned compiler.** Bend moves fast; version `2.0.41` is pinned in
