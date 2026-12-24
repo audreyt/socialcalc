@@ -584,7 +584,8 @@ in the npm tarball.
 ## Licensing
 
 The aggregate package license is
-`(CPAL-1.0 AND Artistic-2.0 AND MPL-2.0)`. File headers remain authoritative.
+`(CPAL-1.0 AND Artistic-2.0 AND MPL-2.0 AND Apache-2.0)`.
+File headers remain authoritative.
 
 ### Common Public Attribution License 1.0
 
