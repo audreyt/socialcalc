@@ -44,6 +44,7 @@
     "build:min": "vp build --minify",
     "core:build": "node scripts/core.mjs build",
     "core:check": "node scripts/core.mjs check",
+    "core:mutants": "node scripts/core-mutants.mjs",
     "prepack": "vp build --minify",
     "typecheck": "tsc --noEmit",
     "typecheck:strict": "tsc --noEmit -p tsconfig.strict.json",

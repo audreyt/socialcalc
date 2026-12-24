@@ -55,6 +55,7 @@ or release workflows.
 | `e2e/`                                                      | Real-browser Playwright fixtures and tests for DOM, layout, interaction, security, and bundle parity. |
 | `scripts/`                                                  | Standalone package, coverage, mutation, credibility, canary, registry, and workflow guards.           |
 | `scripts/core.mjs`                                          | Proves Bend cores, emits wrapped `js/*-kernel.generated.js`, and verifies `core/core.lock.json`.      |
+| `scripts/core-mutants.mjs`                                  | Manual mutation tester for Bend kernels against `LAWS.bend` (not run in CI).                          |
 | `scripts/install-bend.mjs`                                  | Downloads, SHA-256-verifies, and installs the pinned Bend compiler.                                   |
 | `core/formula-ref/{kernel,LAWS,PROOF}.bend`                 | Bend 2 formula-reference kernel, laws, and proofs.                                                    |
 | `core/core.lock.json`                                       | Pinned Bend version and SHA-256 hashes of Bend sources and generated kernels.                         |

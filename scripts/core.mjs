@@ -23,7 +23,10 @@ import { minify } from "vite-plus";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const lockPath = join(root, "core/core.lock.json");
-const SOURCES = ["kernel.bend", "LAWS.bend", "PROOF.bend"];
+export const SOURCES = ["kernel.bend", "LAWS.bend", "PROOF.bend"];
+
+/** @param {string} name */
+export const coreDir = (name) => join(root, "core", name);
 
 /** Public functions each core is allowed and required to expose. */
 const CORE_EXPORTS = {
@@ -194,7 +197,7 @@ const run = (command, args, options = {}) =>
 
 /** Bend can exit 0 with open or false laws, so the exact verdict line decides. */
 function prove(name) {
-  const verdict = run("bend", ["PROOF.bend", "--verdict"], { cwd: join(root, "core", name) });
+  const verdict = run("bend", ["PROOF.bend", "--verdict"], { cwd: coreDir(name) });
   const lines = verdict.replace(/\r\n/g, "\n").trim().split("\n");
   if (lines.length !== 1 || lines[0] !== "ALL PROOFS CHECK") {
     throw new Error(`core/${name}: ${verdict.trim()}`);
@@ -203,7 +206,7 @@ function prove(name) {
 
 async function emitWrapped(name, scratchDir, compilerVersion) {
   const rawPath = join(scratchDir, `${name}.mjs`);
-  run("bend", ["kernel.bend", "-o", rawPath], { cwd: join(root, "core", name) });
+  run("bend", ["kernel.bend", "-o", rawPath], { cwd: coreDir(name) });
   const raw = readFileSync(rawPath, "utf8");
   return wrapEmittedModule(name, raw, compilerVersion);
 }

@@ -30,9 +30,18 @@ Verified Bend 2 kernels compiled to JavaScript and bundled into SocialCalc.
 1. Edit `core/formula-ref/{kernel,LAWS,PROOF}.bend`.
 2. Prove from inside `core/formula-ref`: `cd core/formula-ref && bend PROOF.bend --verdict`
    (must output `ALL PROOFS CHECK`).
-3. Emit JS and update the lockfile: `vp run core:build` (verify with
+3. Run the manual mutation check: `vp run core:mutants` (run after changing a
+   kernel or its laws; CI does not run it). A survivor exits non-zero and shows
+   for certain that no law forbids that change (or that it makes no difference),
+   whereas zero survivors does not show that `LAWS.bend` is complete because
+   helper lemmas and proof scripts in `PROOF.bend` break on nearly any kernel
+   change. Judge the strength of the laws instead by having a law for each rule
+   that states the outcome directly, without a helper that repeats the kernel,
+   so putting the same wrong rule into `kernel.bend` and `LAWS.bend` violates
+   that law on a concrete input.
+4. Emit JS and update the lockfile: `vp run core:build` (verify with
    `vp run core:check`).
-4. Rebuild and test: `vp build`,
+5. Rebuild and test: `vp build`,
    `vp test run test/core-generated.test.ts test/differential/reference-rewriting-generated.test.ts test/formula-rewrite-cases.test.ts test/formula-rewrite-regressions.test.ts`,
    `vp check`.
 
