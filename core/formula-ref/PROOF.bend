@@ -99,6 +99,16 @@ def and_right(a, b, h):
     case False{}:
       Empty.absurd({b == True{} : Bool}, clash_ft(h))
 
+law and_false_r:
+  for +a: Bool
+  {Bool.and(a, False{}) == False{} : Bool}
+def and_false_r(a):
+  match a:
+    case True{}:
+      {==}
+    case False{}:
+      {==}
+
 # ---- Natural numbers ----
 
 law nat_eq_refl:
@@ -111,16 +121,6 @@ def nat_eq_refl(n):
     case 1n+p:
       nat_eq_refl(p)
 
-law zero_le:
-  for +n: Nat
-  {Nat.is_le(0n, n) == True{} : Bool}
-def zero_le(n):
-  match n:
-    case 0n:
-      {==}
-    case 1n+p:
-      {==}
-
 law le_refl:
   for +n: Nat
   {Nat.is_le(n, n) == True{} : Bool}
@@ -131,17 +131,6 @@ def le_refl(n):
     case 1n+p:
       le_refl(p)
 
-law le_add:
-  for +a: Nat
-  for +b: Nat
-  {Nat.is_le(a, Nat.add(a, b)) == True{} : Bool}
-def le_add(a, b):
-  match a:
-    case 0n:
-      zero_le(b)
-    case 1n+p:
-      le_add(p, b)
-
 law lt_irrefl:
   for +n: Nat
   {Nat.is_lt(n, n) == False{} : Bool}
@@ -151,6 +140,22 @@ def lt_irrefl(n):
       {==}
     case 1n+p:
       lt_irrefl(p)
+
+law lt_not_le:
+  for +a: Nat
+  for +b: Nat
+  for h: {Nat.is_lt(a, b) == True{} : Bool}
+  {Nat.is_le(b, a) == False{} : Bool}
+def lt_not_le(a, b, h):
+  match a b:
+    case 0n 0n:
+      Empty.absurd({Nat.is_le(0n, 0n) == False{} : Bool}, clash_ft(h))
+    case 0n 1n+bp:
+      {==}
+    case 1n+ap 0n:
+      Empty.absurd({Nat.is_le(0n, 1n+ap) == False{} : Bool}, clash_ft(h))
+    case 1n+ap 1n+bp:
+      lt_not_le(ap, bp, h)
 
 law add_zero:
   for +a: Nat
@@ -260,6 +265,35 @@ def lt_both(by, n, at):
       {==}
     case 1n+b:
       lt_both(b, n, at)
+
+law lt_succ_add:
+  for +b: Nat
+  for +at: Nat
+  {Nat.is_lt(at, 1n+Nat.add(b, at)) == True{} : Bool}
+def lt_succ_add(b, at):
+  match at:
+    case 0n:
+      {==}
+    case 1n+ap:
+      %Equal.sym(Nat, Nat.add(b, 1n+ap), 1n+Nat.add(b, ap), add_succ(b, ap)) : {Nat.is_lt(1n+ap, 1n+_) == True{} : Bool}
+      lt_succ_add(b, ap)
+
+law lt_add_right:
+  for +at: Nat
+  for +k: Nat
+  for +by: Nat
+  for hk: {Nat.is_lt(k, by) == True{} : Bool}
+  {Nat.is_lt(Nat.add(k, at), Nat.add(by, at)) == True{} : Bool}
+def lt_add_right(at, k, by, hk):
+  match k by:
+    case 0n 0n:
+      Empty.absurd({Nat.is_lt(at, at) == True{} : Bool}, clash_ft(hk))
+    case 0n 1n+bp:
+      lt_succ_add(bp, at)
+    case 1n+kp 0n:
+      Empty.absurd({Nat.is_lt(1n+Nat.add(kp, at), at) == True{} : Bool}, clash_ft(hk))
+    case 1n+kp 1n+bp:
+      lt_add_right(at, kp, bp, hk)
 
 law le_succ_right:
   for +a: Nat
@@ -913,7 +947,7 @@ def L.replace_skips_non_cells(rs, i, t, to, at, nc):
   %Equal.sym(List<&2, Maybe<&2, K.Tok>>, K.replace(rs), replace_from(rs, False{}), replace_eq(rs)) : {List.get(&2, Maybe<&2, K.Tok>, _, i) == Some{None{}} : Maybe<&2, Maybe<&2, K.Tok>>}
   replace_from_skips_non_cells(rs, False{}, i, t, to, at, nc)
 
-# ---- 3. Insert then remove restores ----
+# ---- 3. Round-trip inverse laws ----
 
 law axis_front:
   for +n: Nat
@@ -1121,6 +1155,90 @@ def L.insert_rows_then_remove_restores(ts, at, by, ok):
   %Equal.sym(List<&2, K.Tok>, K.adjust(adjust_from(ts, False{}, K.Same{}, K.Insert{at, by}), K.Same{}, K.Remove{at, by}), adjust_from(adjust_from(ts, False{}, K.Same{}, K.Insert{at, by}), False{}, K.Same{}, K.Remove{at, by}), adjust_eq(adjust_from(ts, False{}, K.Same{}, K.Insert{at, by}), K.Same{}, K.Remove{at, by})) : {_ == ts : List<&2, K.Tok>}
   roundtrip_rows(ts, False{}, at, by, ok)
 
+law shift_leg_up_down:
+  for +locked: Bool
+  for +d: Nat
+  for +n: Nat
+  {K.shift_leg(locked, K.Down{d}, K.shift_leg(locked, K.Up{d}, n)) == n : Nat}
+def shift_leg_up_down(locked, d, n):
+  match locked:
+    case True{}:
+      {==}
+    case False{}:
+      add_sub(d, n)
+
+law offset_up_down_cell_step:
+  for ok_mid: Bool
+  for +q: Bool
+  for +ac: Bool
+  for +c: Nat
+  for +ar: Bool
+  for +r: Nat
+  for +dc: Nat
+  for +dr: Nat
+  for +rest: List<&2, K.Tok>
+  for +mid_rest: List<&2, K.Tok>
+  for ok0: {K.in_grid(c, r) == True{} : Bool}
+  for kept: {L.none_left_grid(K.Cell{ac, c, ar, r} <> rest, K.grid_cell.if(ok_mid, ac, K.shift_leg(ac, K.Up{dc}, c), ar, K.shift_leg(ar, K.Up{dr}, r)) <> mid_rest) == True{} : Bool}
+  for ih: {L.none_left_grid(rest, mid_rest) == True{} : Bool} -> {offset_from(mid_rest, q, K.Down{dc}, K.Down{dr}, None{}) == rest : List<&2, K.Tok>}
+  {offset_from(K.grid_cell.if(ok_mid, ac, K.shift_leg(ac, K.Up{dc}, c), ar, K.shift_leg(ar, K.Up{dr}, r)) <> mid_rest, q, K.Down{dc}, K.Down{dr}, None{})
+    == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}
+def offset_up_down_cell_step(ok_mid, q, ac, c, ar, r, dc, dr, rest, mid_rest, ok0, kept, ih):
+  match ok_mid:
+    case False{}:
+      Empty.absurd({offset_from(K.Dead{} <> mid_rest, q, K.Down{dc}, K.Down{dr}, None{}) == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}, clash_ft(kept))
+    case True{}:
+      %Equal.sym(Nat, K.shift_leg(ac, K.Down{dc}, K.shift_leg(ac, K.Up{dc}, c)), c, shift_leg_up_down(ac, dc, c)) : {K.grid_cell(ac, _, ar, K.shift_leg(ar, K.Down{dr}, K.shift_leg(ar, K.Up{dr}, r))) <> offset_from(mid_rest, q, K.Down{dc}, K.Down{dr}, None{}) == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}
+      %Equal.sym(Nat, K.shift_leg(ar, K.Down{dr}, K.shift_leg(ar, K.Up{dr}, r)), r, shift_leg_up_down(ar, dr, r)) : {K.grid_cell(ac, c, ar, _) <> offset_from(mid_rest, q, K.Down{dc}, K.Down{dr}, None{}) == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}
+      %Equal.sym(Bool, K.in_grid(c, r), True{}, ok0) : {K.grid_cell.if(_, ac, c, ar, r) <> offset_from(mid_rest, q, K.Down{dc}, K.Down{dr}, None{}) == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}
+      %Equal.sym(List<&2, K.Tok>, offset_from(mid_rest, q, K.Down{dc}, K.Down{dr}, None{}), rest, ih(kept)) : {K.Cell{ac, c, ar, r} <> _ == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}
+      {==}
+
+law offset_from_up_then_down:
+  for +ts: List<&2, K.Tok>
+  for +q: Bool
+  for +dc: Nat
+  for +dr: Nat
+  for +ok: {L.all_in_grid(ts) == True{} : Bool}
+  for +kept: {L.none_left_grid(ts, offset_from(ts, q, K.Up{dc}, K.Up{dr}, None{})) == True{} : Bool}
+  {offset_from(offset_from(ts, q, K.Up{dc}, K.Up{dr}, None{}), q, K.Down{dc}, K.Down{dr}, None{})
+    == ts : List<&2, K.Tok>}
+def offset_from_up_then_down(ts, q, dc, dr, ok, kept):
+  match ts:
+    case Nil{}:
+      {==}
+    case Con{+t, +rest}:
+      match t:
+        case K.Cell{+ac, +c, +ar, +r}:
+          offset_up_down_cell_step(
+            K.in_grid(K.shift_leg(ac, K.Up{dc}, c), K.shift_leg(ar, K.Up{dr}, r)),
+            q, ac, c, ar, r, dc, dr, rest,
+            offset_from(rest, q, K.Up{dc}, K.Up{dr}, None{}),
+            and_left(K.in_grid(c, r), L.all_in_grid(rest), ok),
+            kept,
+            k_rest => offset_from_up_then_down(rest, q, dc, dr, and_right(K.in_grid(c, r), L.all_in_grid(rest), ok), k_rest))
+        case K.Bang{}:
+          %Equal.sym(List<&2, K.Tok>, offset_from(offset_from(rest, True{}, K.Up{dc}, K.Up{dr}, None{}), True{}, K.Down{dc}, K.Down{dr}, None{}), rest, offset_from_up_then_down(rest, True{}, dc, dr, ok, kept)) : {K.Bang{} <> _ == K.Bang{} <> rest : List<&2, K.Tok>}
+          {==}
+        case K.Colon{}:
+          %Equal.sym(List<&2, K.Tok>, offset_from(offset_from(rest, q, K.Up{dc}, K.Up{dr}, None{}), q, K.Down{dc}, K.Down{dr}, None{}), rest, offset_from_up_then_down(rest, q, dc, dr, ok, kept)) : {K.Colon{} <> _ == K.Colon{} <> rest : List<&2, K.Tok>}
+          {==}
+        case K.Sign{}:
+          %Equal.sym(List<&2, K.Tok>, offset_from(offset_from(rest, False{}, K.Up{dc}, K.Up{dr}, None{}), False{}, K.Down{dc}, K.Down{dr}, None{}), rest, offset_from_up_then_down(rest, False{}, dc, dr, ok, kept)) : {K.Sign{} <> _ == K.Sign{} <> rest : List<&2, K.Tok>}
+          {==}
+        case K.Other{}:
+          %Equal.sym(List<&2, K.Tok>, offset_from(offset_from(rest, q, K.Up{dc}, K.Up{dr}, None{}), q, K.Down{dc}, K.Down{dr}, None{}), rest, offset_from_up_then_down(rest, q, dc, dr, ok, kept)) : {K.Other{} <> _ == K.Other{} <> rest : List<&2, K.Tok>}
+          {==}
+        case K.Dead{}:
+          %Equal.sym(List<&2, K.Tok>, offset_from(offset_from(rest, q, K.Up{dc}, K.Up{dr}, None{}), q, K.Down{dc}, K.Down{dr}, None{}), rest, offset_from_up_then_down(rest, q, dc, dr, ok, kept)) : {K.Dead{} <> _ == K.Dead{} <> rest : List<&2, K.Tok>}
+          {==}
+
+def L.offset_up_then_down_restores(ts, dc, dr, ok, kept):
+  %Equal.sym(List<&2, K.Tok>, K.offset(ts, K.Up{dc}, K.Up{dr}, None{}), offset_from(ts, False{}, K.Up{dc}, K.Up{dr}, None{}), offset_eq(ts, K.Up{dc}, K.Up{dr}, None{})) : {K.offset(_, K.Down{dc}, K.Down{dr}, None{}) == ts : List<&2, K.Tok>}
+  %Equal.sym(List<&2, K.Tok>, K.offset(offset_from(ts, False{}, K.Up{dc}, K.Up{dr}, None{}), K.Down{dc}, K.Down{dr}, None{}), offset_from(offset_from(ts, False{}, K.Up{dc}, K.Up{dr}, None{}), False{}, K.Down{dc}, K.Down{dr}, None{}), offset_eq(offset_from(ts, False{}, K.Up{dc}, K.Up{dr}, None{}), K.Down{dc}, K.Down{dr}, None{})) : {_ == ts : List<&2, K.Tok>}
+  offset_from_up_then_down(ts, False{}, dc, dr, ok,
+    (%offset_eq(ts, K.Up{dc}, K.Up{dr}, None{}) : {L.none_left_grid(ts, _) == True{} : Bool}; kept))
+
 # ---- 4. Qualified range stays as it is ----
 
 def L.adjust_keeps_qualified_range(before, ac1, c1, ar1, r1, ac2, c2, ar2, r2, rest, cols, rows, ok1, ok2):
@@ -1156,34 +1274,34 @@ def L.replace_keeps_qualified_range(before, to0, ac1, c1, ar1, r1, to1, to2, ac2
 
 # ---- 5. Any operator other than "!" and ":" ends qualification ----
 
-def L.sign_ends_qualification_adjust(before, ac, c, ar, r, rest, cols, rows):
-  +tail = {K.Bang{} <> K.Cell{ac, c, ar, r} <> K.Sign{} <> rest : List<&2, K.Tok>}
-  %Equal.sym(List<&2, K.Tok>, K.adjust(List.append(&2, K.Tok, before, tail), cols, rows), adjust_from(List.append(&2, K.Tok, before, tail), False{}, cols, rows), adjust_eq(List.append(&2, K.Tok, before, tail), cols, rows)) : {List.drop(&2, K.Tok, _, Nat.add(List.length(&2, K.Tok, before), 3n)) == K.adjust(rest, cols, rows) : List<&2, K.Tok>}
-  %Equal.sym(List<&2, K.Tok>, adjust_from(List.append(&2, K.Tok, before, tail), False{}, cols, rows), List.append(&2, K.Tok, adjust_from(before, False{}, cols, rows), adjust_from(tail, L.qual_after(before, False{}), cols, rows)), adjust_from_append(before, tail, False{}, cols, rows)) : {List.drop(&2, K.Tok, _, Nat.add(List.length(&2, K.Tok, before), 3n)) == K.adjust(rest, cols, rows) : List<&2, K.Tok>}
-  %adjust_from_length(before, False{}, cols, rows) : {List.drop(&2, K.Tok, List.append(&2, K.Tok, adjust_from(before, False{}, cols, rows), adjust_from(tail, L.qual_after(before, False{}), cols, rows)), Nat.add(_, 3n)) == K.adjust(rest, cols, rows) : List<&2, K.Tok>}
-  %Equal.sym(List<&2, K.Tok>, List.drop(&2, K.Tok, List.append(&2, K.Tok, adjust_from(before, False{}, cols, rows), adjust_from(tail, L.qual_after(before, False{}), cols, rows)), Nat.add(List.length(&2, K.Tok, adjust_from(before, False{}, cols, rows)), 3n)), List.drop(&2, K.Tok, adjust_from(tail, L.qual_after(before, False{}), cols, rows), 3n), list_drop_append_plus(K.Tok, adjust_from(before, False{}, cols, rows), adjust_from(tail, L.qual_after(before, False{}), cols, rows), 3n)) : {_ == K.adjust(rest, cols, rows) : List<&2, K.Tok>}
+def L.sign_ends_qualification_adjust(before, rest, cols, rows):
+  +tail = {K.Sign{} <> rest : List<&2, K.Tok>}
+  %Equal.sym(List<&2, K.Tok>, K.adjust(List.append(&2, K.Tok, before, tail), cols, rows), adjust_from(List.append(&2, K.Tok, before, tail), False{}, cols, rows), adjust_eq(List.append(&2, K.Tok, before, tail), cols, rows)) : {List.drop(&2, K.Tok, _, Nat.add(List.length(&2, K.Tok, before), 1n)) == K.adjust(rest, cols, rows) : List<&2, K.Tok>}
+  %Equal.sym(List<&2, K.Tok>, adjust_from(List.append(&2, K.Tok, before, tail), False{}, cols, rows), List.append(&2, K.Tok, adjust_from(before, False{}, cols, rows), adjust_from(tail, L.qual_after(before, False{}), cols, rows)), adjust_from_append(before, tail, False{}, cols, rows)) : {List.drop(&2, K.Tok, _, Nat.add(List.length(&2, K.Tok, before), 1n)) == K.adjust(rest, cols, rows) : List<&2, K.Tok>}
+  %adjust_from_length(before, False{}, cols, rows) : {List.drop(&2, K.Tok, List.append(&2, K.Tok, adjust_from(before, False{}, cols, rows), adjust_from(tail, L.qual_after(before, False{}), cols, rows)), Nat.add(_, 1n)) == K.adjust(rest, cols, rows) : List<&2, K.Tok>}
+  %Equal.sym(List<&2, K.Tok>, List.drop(&2, K.Tok, List.append(&2, K.Tok, adjust_from(before, False{}, cols, rows), adjust_from(tail, L.qual_after(before, False{}), cols, rows)), Nat.add(List.length(&2, K.Tok, adjust_from(before, False{}, cols, rows)), 1n)), List.drop(&2, K.Tok, adjust_from(tail, L.qual_after(before, False{}), cols, rows), 1n), list_drop_append_plus(K.Tok, adjust_from(before, False{}, cols, rows), adjust_from(tail, L.qual_after(before, False{}), cols, rows), 1n)) : {_ == K.adjust(rest, cols, rows) : List<&2, K.Tok>}
   %Equal.sym(List<&2, K.Tok>, K.adjust(rest, cols, rows), adjust_from(rest, False{}, cols, rows), adjust_eq(rest, cols, rows)) : {List.drop(&2, K.Tok, adjust_from(rest, False{}, cols, rows), 0n) == _ : List<&2, K.Tok>}
   list_drop_append(K.Tok, Nil{}, adjust_from(rest, False{}, cols, rows))
 
-def L.sign_ends_qualification_offset(before, ac, c, ar, r, rest, cols, rows, band):
-  +tail = {K.Bang{} <> K.Cell{ac, c, ar, r} <> K.Sign{} <> rest : List<&2, K.Tok>}
-  %Equal.sym(List<&2, K.Tok>, K.offset(List.append(&2, K.Tok, before, tail), cols, rows, band), offset_from(List.append(&2, K.Tok, before, tail), False{}, cols, rows, band), offset_eq(List.append(&2, K.Tok, before, tail), cols, rows, band)) : {List.drop(&2, K.Tok, _, Nat.add(List.length(&2, K.Tok, before), 3n)) == K.offset(rest, cols, rows, band) : List<&2, K.Tok>}
-  %Equal.sym(List<&2, K.Tok>, offset_from(List.append(&2, K.Tok, before, tail), False{}, cols, rows, band), List.append(&2, K.Tok, offset_from(before, False{}, cols, rows, band), offset_from(tail, L.qual_after(before, False{}), cols, rows, band)), offset_from_append(before, tail, False{}, cols, rows, band)) : {List.drop(&2, K.Tok, _, Nat.add(List.length(&2, K.Tok, before), 3n)) == K.offset(rest, cols, rows, band) : List<&2, K.Tok>}
-  %offset_from_length(before, False{}, cols, rows, band) : {List.drop(&2, K.Tok, List.append(&2, K.Tok, offset_from(before, False{}, cols, rows, band), offset_from(tail, L.qual_after(before, False{}), cols, rows, band)), Nat.add(_, 3n)) == K.offset(rest, cols, rows, band) : List<&2, K.Tok>}
-  %Equal.sym(List<&2, K.Tok>, List.drop(&2, K.Tok, List.append(&2, K.Tok, offset_from(before, False{}, cols, rows, band), offset_from(tail, L.qual_after(before, False{}), cols, rows, band)), Nat.add(List.length(&2, K.Tok, offset_from(before, False{}, cols, rows, band)), 3n)), List.drop(&2, K.Tok, offset_from(tail, L.qual_after(before, False{}), cols, rows, band), 3n), list_drop_append_plus(K.Tok, offset_from(before, False{}, cols, rows, band), offset_from(tail, L.qual_after(before, False{}), cols, rows, band), 3n)) : {_ == K.offset(rest, cols, rows, band) : List<&2, K.Tok>}
+def L.sign_ends_qualification_offset(before, rest, cols, rows, band):
+  +tail = {K.Sign{} <> rest : List<&2, K.Tok>}
+  %Equal.sym(List<&2, K.Tok>, K.offset(List.append(&2, K.Tok, before, tail), cols, rows, band), offset_from(List.append(&2, K.Tok, before, tail), False{}, cols, rows, band), offset_eq(List.append(&2, K.Tok, before, tail), cols, rows, band)) : {List.drop(&2, K.Tok, _, Nat.add(List.length(&2, K.Tok, before), 1n)) == K.offset(rest, cols, rows, band) : List<&2, K.Tok>}
+  %Equal.sym(List<&2, K.Tok>, offset_from(List.append(&2, K.Tok, before, tail), False{}, cols, rows, band), List.append(&2, K.Tok, offset_from(before, False{}, cols, rows, band), offset_from(tail, L.qual_after(before, False{}), cols, rows, band)), offset_from_append(before, tail, False{}, cols, rows, band)) : {List.drop(&2, K.Tok, _, Nat.add(List.length(&2, K.Tok, before), 1n)) == K.offset(rest, cols, rows, band) : List<&2, K.Tok>}
+  %offset_from_length(before, False{}, cols, rows, band) : {List.drop(&2, K.Tok, List.append(&2, K.Tok, offset_from(before, False{}, cols, rows, band), offset_from(tail, L.qual_after(before, False{}), cols, rows, band)), Nat.add(_, 1n)) == K.offset(rest, cols, rows, band) : List<&2, K.Tok>}
+  %Equal.sym(List<&2, K.Tok>, List.drop(&2, K.Tok, List.append(&2, K.Tok, offset_from(before, False{}, cols, rows, band), offset_from(tail, L.qual_after(before, False{}), cols, rows, band)), Nat.add(List.length(&2, K.Tok, offset_from(before, False{}, cols, rows, band)), 1n)), List.drop(&2, K.Tok, offset_from(tail, L.qual_after(before, False{}), cols, rows, band), 1n), list_drop_append_plus(K.Tok, offset_from(before, False{}, cols, rows, band), offset_from(tail, L.qual_after(before, False{}), cols, rows, band), 1n)) : {_ == K.offset(rest, cols, rows, band) : List<&2, K.Tok>}
   %Equal.sym(List<&2, K.Tok>, K.offset(rest, cols, rows, band), offset_from(rest, False{}, cols, rows, band), offset_eq(rest, cols, rows, band)) : {List.drop(&2, K.Tok, offset_from(rest, False{}, cols, rows, band), 0n) == _ : List<&2, K.Tok>}
   list_drop_append(K.Tok, Nil{}, offset_from(rest, False{}, cols, rows, band))
 
-def L.sign_ends_qualification_replace(before, to0, ac, c, ar, r, to1, to2, rest):
-  +tail = {K.Ref{K.Bang{}, to0} <> K.Ref{K.Cell{ac, c, ar, r}, to1} <> K.Ref{K.Sign{}, to2} <> rest : List<&2, K.Ref>}
-  %Equal.sym(List<&2, Maybe<&2, K.Tok>>, K.replace(List.append(&2, K.Ref, before, tail)), replace_from(List.append(&2, K.Ref, before, tail), False{}), replace_eq(List.append(&2, K.Ref, before, tail))) : {List.drop(&2, Maybe<&2, K.Tok>, _, Nat.add(List.length(&2, K.Ref, before), 3n)) == K.replace(rest) : List<&2, Maybe<&2, K.Tok>>}
-  %Equal.sym(List<&2, Maybe<&2, K.Tok>>, replace_from(List.append(&2, K.Ref, before, tail), False{}), List.append(&2, Maybe<&2, K.Tok>, replace_from(before, False{}), replace_from(tail, L.ref_qual_after(before, False{}))), replace_from_append(before, tail, False{})) : {List.drop(&2, Maybe<&2, K.Tok>, _, Nat.add(List.length(&2, K.Ref, before), 3n)) == K.replace(rest) : List<&2, Maybe<&2, K.Tok>>}
-  %replace_from_length(before, False{}) : {List.drop(&2, Maybe<&2, K.Tok>, List.append(&2, Maybe<&2, K.Tok>, replace_from(before, False{}), replace_from(tail, L.ref_qual_after(before, False{}))), Nat.add(_, 3n)) == K.replace(rest) : List<&2, Maybe<&2, K.Tok>>}
-  %Equal.sym(List<&2, Maybe<&2, K.Tok>>, List.drop(&2, Maybe<&2, K.Tok>, List.append(&2, Maybe<&2, K.Tok>, replace_from(before, False{}), replace_from(tail, L.ref_qual_after(before, False{}))), Nat.add(List.length(&2, Maybe<&2, K.Tok>, replace_from(before, False{})), 3n)), List.drop(&2, Maybe<&2, K.Tok>, replace_from(tail, L.ref_qual_after(before, False{})), 3n), list_drop_append_plus(Maybe<&2, K.Tok>, replace_from(before, False{}), replace_from(tail, L.ref_qual_after(before, False{})), 3n)) : {_ == K.replace(rest) : List<&2, Maybe<&2, K.Tok>>}
+def L.sign_ends_qualification_replace(before, to, rest):
+  +tail = {K.Ref{K.Sign{}, to} <> rest : List<&2, K.Ref>}
+  %Equal.sym(List<&2, Maybe<&2, K.Tok>>, K.replace(List.append(&2, K.Ref, before, tail)), replace_from(List.append(&2, K.Ref, before, tail), False{}), replace_eq(List.append(&2, K.Ref, before, tail))) : {List.drop(&2, Maybe<&2, K.Tok>, _, Nat.add(List.length(&2, K.Ref, before), 1n)) == K.replace(rest) : List<&2, Maybe<&2, K.Tok>>}
+  %Equal.sym(List<&2, Maybe<&2, K.Tok>>, replace_from(List.append(&2, K.Ref, before, tail), False{}), List.append(&2, Maybe<&2, K.Tok>, replace_from(before, False{}), replace_from(tail, L.ref_qual_after(before, False{}))), replace_from_append(before, tail, False{})) : {List.drop(&2, Maybe<&2, K.Tok>, _, Nat.add(List.length(&2, K.Ref, before), 1n)) == K.replace(rest) : List<&2, Maybe<&2, K.Tok>>}
+  %replace_from_length(before, False{}) : {List.drop(&2, Maybe<&2, K.Tok>, List.append(&2, Maybe<&2, K.Tok>, replace_from(before, False{}), replace_from(tail, L.ref_qual_after(before, False{}))), Nat.add(_, 1n)) == K.replace(rest) : List<&2, Maybe<&2, K.Tok>>}
+  %Equal.sym(List<&2, Maybe<&2, K.Tok>>, List.drop(&2, Maybe<&2, K.Tok>, List.append(&2, Maybe<&2, K.Tok>, replace_from(before, False{}), replace_from(tail, L.ref_qual_after(before, False{}))), Nat.add(List.length(&2, Maybe<&2, K.Tok>, replace_from(before, False{})), 1n)), List.drop(&2, Maybe<&2, K.Tok>, replace_from(tail, L.ref_qual_after(before, False{})), 1n), list_drop_append_plus(Maybe<&2, K.Tok>, replace_from(before, False{}), replace_from(tail, L.ref_qual_after(before, False{})), 1n)) : {_ == K.replace(rest) : List<&2, Maybe<&2, K.Tok>>}
   %Equal.sym(List<&2, Maybe<&2, K.Tok>>, K.replace(rest), replace_from(rest, False{}), replace_eq(rest)) : {List.drop(&2, Maybe<&2, K.Tok>, replace_from(rest, False{}), 0n) == _ : List<&2, Maybe<&2, K.Tok>>}
   list_drop_append(Maybe<&2, K.Tok>, Nil{}, replace_from(rest, False{}))
 
-# ---- 6. Exact cell behavior under adjust ----
+# ---- 6. Exact cell behavior under adjust (general spec + independent direct laws) ----
 
 law adjust_at_split:
   for +before: List<&2, K.Tok>
@@ -1211,6 +1329,112 @@ def L.adjust_insert_at_line_moves(before, ac, at_c, by_c, ar, at_r, by_r, after,
   %Equal.sym(Bool, L.qual_after(before, False{}), False{}, unq) : {Some{L.expect_adjust(_, K.Insert{at_c, by_c}, K.Insert{at_r, by_r}, ac, at_c, ar, at_r)} == Some{L.expect_cell(ac, Nat.add(by_c, at_c), ar, Nat.add(by_r, at_r))} : Maybe<&2, K.Tok>}
   %Equal.sym(Bool, Nat.is_lt(at_c, at_c), False{}, lt_irrefl(at_c)) : {Some{L.expect_pair(Bool.pick(Maybe<&2, Nat>, _, Some{at_c}, Some{Nat.add(by_c, at_c)}), L.edited(K.Insert{at_r, by_r}, at_r), ac, ar)} == Some{L.expect_cell(ac, Nat.add(by_c, at_c), ar, Nat.add(by_r, at_r))} : Maybe<&2, K.Tok>}
   %Equal.sym(Bool, Nat.is_lt(at_r, at_r), False{}, lt_irrefl(at_r)) : {Some{L.expect_pair(Some{Nat.add(by_c, at_c)}, Bool.pick(Maybe<&2, Nat>, _, Some{at_r}, Some{Nat.add(by_r, at_r)}), ac, ar)} == Some{L.expect_cell(ac, Nat.add(by_c, at_c), ar, Nat.add(by_r, at_r))} : Maybe<&2, K.Tok>}
+  {==}
+
+law adjust_front_insert_cell:
+  for q: Bool
+  for +ac: Bool
+  for +c: Nat
+  for +ar: Bool
+  for +r: Nat
+  for +at_c: Nat
+  for +by_c: Nat
+  for +at_r: Nat
+  for +by_r: Nat
+  for fc: {Nat.is_lt(c, at_c) == True{} : Bool}
+  for fr: {Nat.is_lt(r, at_r) == True{} : Bool}
+  for ok: {L.in_grid(c, r) == True{} : Bool}
+  {K.adjust_cell(q, ac, c, ar, r, K.Insert{at_c, by_c}, K.Insert{at_r, by_r}) == K.Cell{ac, c, ar, r} : K.Tok}
+def adjust_front_insert_cell(q, ac, c, ar, r, at_c, by_c, at_r, by_r, fc, fr, ok):
+  match q:
+    case True{}:
+      %Equal.sym(Bool, K.in_grid(c, r), True{}, ok) : {K.grid_cell.if(_, ac, c, ar, r) == K.Cell{ac, c, ar, r} : K.Tok}
+      {==}
+    case False{}:
+      %Equal.sym(Bool, Nat.is_lt(c, at_c), True{}, fc) : {K.grid_cell(ac, K.insert_axis.if(_, c, by_c), ar, K.insert_axis(r, at_r, by_r)) == K.Cell{ac, c, ar, r} : K.Tok}
+      %Equal.sym(Bool, Nat.is_lt(r, at_r), True{}, fr) : {K.grid_cell(ac, c, ar, K.insert_axis.if(_, r, by_r)) == K.Cell{ac, c, ar, r} : K.Tok}
+      %Equal.sym(Bool, K.in_grid(c, r), True{}, ok) : {K.grid_cell.if(_, ac, c, ar, r) == K.Cell{ac, c, ar, r} : K.Tok}
+      {==}
+
+def L.adjust_front_insert_stays(before, ac, c, ar, r, after, at_c, by_c, at_r, by_r, fc, fr, ok):
+  %Equal.sym(Maybe<&2, K.Tok>, List.get(&2, K.Tok, K.adjust(List.append(&2, K.Tok, before, K.Cell{ac, c, ar, r} <> after), K.Insert{at_c, by_c}, K.Insert{at_r, by_r}), List.length(&2, K.Tok, before)), Some{K.adjust_tok(L.qual_after(before, False{}), K.Cell{ac, c, ar, r}, K.Insert{at_c, by_c}, K.Insert{at_r, by_r})}, adjust_at_split(before, K.Cell{ac, c, ar, r}, after, K.Insert{at_c, by_c}, K.Insert{at_r, by_r})) : {_ == Some{K.Cell{ac, c, ar, r}} : Maybe<&2, K.Tok>}
+  Equal.cong(K.Tok, Maybe<&2, K.Tok>, x => Some{x},
+    K.adjust_cell(L.qual_after(before, False{}), ac, c, ar, r, K.Insert{at_c, by_c}, K.Insert{at_r, by_r}),
+    K.Cell{ac, c, ar, r},
+    adjust_front_insert_cell(L.qual_after(before, False{}), ac, c, ar, r, at_c, by_c, at_r, by_r, fc, fr, ok))
+
+law adjust_front_remove_cell:
+  for q: Bool
+  for +ac: Bool
+  for +c: Nat
+  for +ar: Bool
+  for +r: Nat
+  for +at_c: Nat
+  for +by_c: Nat
+  for +at_r: Nat
+  for +by_r: Nat
+  for fc: {Nat.is_lt(c, at_c) == True{} : Bool}
+  for fr: {Nat.is_lt(r, at_r) == True{} : Bool}
+  for ok: {L.in_grid(c, r) == True{} : Bool}
+  {K.adjust_cell(q, ac, c, ar, r, K.Remove{at_c, by_c}, K.Remove{at_r, by_r}) == K.Cell{ac, c, ar, r} : K.Tok}
+def adjust_front_remove_cell(q, ac, c, ar, r, at_c, by_c, at_r, by_r, fc, fr, ok):
+  match q:
+    case True{}:
+      %Equal.sym(Bool, K.in_grid(c, r), True{}, ok) : {K.grid_cell.if(_, ac, c, ar, r) == K.Cell{ac, c, ar, r} : K.Tok}
+      {==}
+    case False{}:
+      %Equal.sym(Bool, Nat.is_lt(c, at_c), True{}, fc) : {K.adjust_pair(K.remove_axis.if(_, c, at_c, by_c), K.remove_axis(r, at_r, by_r), ac, ar) == K.Cell{ac, c, ar, r} : K.Tok}
+      %Equal.sym(Bool, Nat.is_lt(r, at_r), True{}, fr) : {K.adjust_pair(Some{c}, K.remove_axis.if(_, r, at_r, by_r), ac, ar) == K.Cell{ac, c, ar, r} : K.Tok}
+      %Equal.sym(Bool, K.in_grid(c, r), True{}, ok) : {K.grid_cell.if(_, ac, c, ar, r) == K.Cell{ac, c, ar, r} : K.Tok}
+      {==}
+
+def L.adjust_front_remove_stays(before, ac, c, ar, r, after, at_c, by_c, at_r, by_r, fc, fr, ok):
+  %Equal.sym(Maybe<&2, K.Tok>, List.get(&2, K.Tok, K.adjust(List.append(&2, K.Tok, before, K.Cell{ac, c, ar, r} <> after), K.Remove{at_c, by_c}, K.Remove{at_r, by_r}), List.length(&2, K.Tok, before)), Some{K.adjust_tok(L.qual_after(before, False{}), K.Cell{ac, c, ar, r}, K.Remove{at_c, by_c}, K.Remove{at_r, by_r})}, adjust_at_split(before, K.Cell{ac, c, ar, r}, after, K.Remove{at_c, by_c}, K.Remove{at_r, by_r})) : {_ == Some{K.Cell{ac, c, ar, r}} : Maybe<&2, K.Tok>}
+  Equal.cong(K.Tok, Maybe<&2, K.Tok>, x => Some{x},
+    K.adjust_cell(L.qual_after(before, False{}), ac, c, ar, r, K.Remove{at_c, by_c}, K.Remove{at_r, by_r}),
+    K.Cell{ac, c, ar, r},
+    adjust_front_remove_cell(L.qual_after(before, False{}), ac, c, ar, r, at_c, by_c, at_r, by_r, fc, fr, ok))
+
+def L.col_in_removed_band_dies(before, ac, at, k, by, ar, r, after, rows, unq, hk):
+  %Equal.sym(Maybe<&2, K.Tok>, List.get(&2, K.Tok, K.adjust(List.append(&2, K.Tok, before, K.Cell{ac, Nat.add(k, at), ar, r} <> after), K.Remove{at, by}, rows), List.length(&2, K.Tok, before)), Some{K.adjust_tok(L.qual_after(before, False{}), K.Cell{ac, Nat.add(k, at), ar, r}, K.Remove{at, by}, rows)}, adjust_at_split(before, K.Cell{ac, Nat.add(k, at), ar, r}, after, K.Remove{at, by}, rows)) : {_ == Some{K.Dead{}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, L.qual_after(before, False{}), False{}, unq) : {Some{K.adjust_cell(_, ac, Nat.add(k, at), ar, r, K.Remove{at, by}, rows)} == Some{K.Dead{}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, Nat.is_lt(Nat.add(k, at), at), False{}, lt_add(k, at, at, lt_irrefl(at))) : {Some{K.adjust_pair(K.remove_axis.if(_, Nat.add(k, at), at, by), K.edit_axis(rows, r), ac, ar)} == Some{K.Dead{}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, Nat.is_lt(Nat.add(k, at), Nat.add(by, at)), True{}, lt_add_right(at, k, by, hk)) : {Some{K.adjust_pair(K.remove_axis.past(_, Nat.add(k, at), by), K.edit_axis(rows, r), ac, ar)} == Some{K.Dead{}} : Maybe<&2, K.Tok>}
+  {==}
+
+law adjust_pair_none_r:
+  for mc: Maybe<&2, Nat>
+  for ac: Bool
+  for ar: Bool
+  {K.adjust_pair(mc, None{}, ac, ar) == K.Dead{} : K.Tok}
+def adjust_pair_none_r(mc, ac, ar):
+  match mc:
+    case None{}:
+      {==}
+    case Some{c}:
+      {==}
+
+def L.row_in_removed_band_dies(before, ac, c, ar, at, k, by, after, cols, unq, hk):
+  %Equal.sym(Maybe<&2, K.Tok>, List.get(&2, K.Tok, K.adjust(List.append(&2, K.Tok, before, K.Cell{ac, c, ar, Nat.add(k, at)} <> after), cols, K.Remove{at, by}), List.length(&2, K.Tok, before)), Some{K.adjust_tok(L.qual_after(before, False{}), K.Cell{ac, c, ar, Nat.add(k, at)}, cols, K.Remove{at, by})}, adjust_at_split(before, K.Cell{ac, c, ar, Nat.add(k, at)}, after, cols, K.Remove{at, by})) : {_ == Some{K.Dead{}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, L.qual_after(before, False{}), False{}, unq) : {Some{K.adjust_cell(_, ac, c, ar, Nat.add(k, at), cols, K.Remove{at, by})} == Some{K.Dead{}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, Nat.is_lt(Nat.add(k, at), at), False{}, lt_add(k, at, at, lt_irrefl(at))) : {Some{K.adjust_pair(K.edit_axis(cols, c), K.remove_axis.if(_, Nat.add(k, at), at, by), ac, ar)} == Some{K.Dead{}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, Nat.is_lt(Nat.add(k, at), Nat.add(by, at)), True{}, lt_add_right(at, k, by, hk)) : {Some{K.adjust_pair(K.edit_axis(cols, c), K.remove_axis.past(_, Nat.add(k, at), by), ac, ar)} == Some{K.Dead{}} : Maybe<&2, K.Tok>}
+  Equal.cong(K.Tok, Maybe<&2, K.Tok>, x => Some{x},
+    K.adjust_pair(K.edit_axis(cols, c), None{}, ac, ar), K.Dead{},
+    adjust_pair_none_r(K.edit_axis(cols, c), ac, ar))
+
+def L.col_behind_removed_band_moves_back(before, ac, n, ar, r, after, at, by, unq, behind, ok):
+  %Equal.sym(Maybe<&2, K.Tok>, List.get(&2, K.Tok, K.adjust(List.append(&2, K.Tok, before, K.Cell{ac, Nat.add(by, n), ar, r} <> after), K.Remove{at, by}, K.Same{}), List.length(&2, K.Tok, before)), Some{K.adjust_tok(L.qual_after(before, False{}), K.Cell{ac, Nat.add(by, n), ar, r}, K.Remove{at, by}, K.Same{})}, adjust_at_split(before, K.Cell{ac, Nat.add(by, n), ar, r}, after, K.Remove{at, by}, K.Same{})) : {_ == Some{K.Cell{ac, n, ar, r}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, L.qual_after(before, False{}), False{}, unq) : {Some{K.adjust_cell(_, ac, Nat.add(by, n), ar, r, K.Remove{at, by}, K.Same{})} == Some{K.Cell{ac, n, ar, r}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Maybe<&2, Nat>, K.remove_axis(Nat.add(by, n), at, by), Some{n}, axis_behind(n, at, by, behind)) : {Some{K.adjust_pair(_, Some{r}, ac, ar)} == Some{K.Cell{ac, n, ar, r}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, K.in_grid(n, r), True{}, ok) : {Some{K.grid_cell.if(_, ac, n, ar, r)} == Some{K.Cell{ac, n, ar, r}} : Maybe<&2, K.Tok>}
+  {==}
+
+def L.row_behind_removed_band_moves_back(before, ac, c, ar, n, after, at, by, unq, behind, ok):
+  %Equal.sym(Maybe<&2, K.Tok>, List.get(&2, K.Tok, K.adjust(List.append(&2, K.Tok, before, K.Cell{ac, c, ar, Nat.add(by, n)} <> after), K.Same{}, K.Remove{at, by}), List.length(&2, K.Tok, before)), Some{K.adjust_tok(L.qual_after(before, False{}), K.Cell{ac, c, ar, Nat.add(by, n)}, K.Same{}, K.Remove{at, by})}, adjust_at_split(before, K.Cell{ac, c, ar, Nat.add(by, n)}, after, K.Same{}, K.Remove{at, by})) : {_ == Some{K.Cell{ac, c, ar, n}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, L.qual_after(before, False{}), False{}, unq) : {Some{K.adjust_cell(_, ac, c, ar, Nat.add(by, n), K.Same{}, K.Remove{at, by})} == Some{K.Cell{ac, c, ar, n}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Maybe<&2, Nat>, K.remove_axis(Nat.add(by, n), at, by), Some{n}, axis_behind(n, at, by, behind)) : {Some{K.adjust_pair(Some{c}, _, ac, ar)} == Some{K.Cell{ac, c, ar, n}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, K.in_grid(c, n), True{}, ok) : {Some{K.grid_cell.if(_, ac, c, ar, n)} == Some{K.Cell{ac, c, ar, n}} : Maybe<&2, K.Tok>}
   {==}
 
 # ---- 7. Answers never contain a cell outside the grid ----
@@ -1811,7 +2035,7 @@ def L.offset_up_adds(ts, dc1, dr1, dc2, dr2, kept):
   offset_from_up_adds(ts, False{}, dc1, dr1, dc2, dr2,
     (%offset_eq(ts, K.Up{dc1}, K.Up{dr1}, None{}) : {L.none_left_grid(ts, _) == True{} : Bool}; kept))
 
-# ---- 11. Exact cell behavior under offset (including inclusive band edges) ----
+# ---- 11. Exact cell behavior under offset (general spec + independent band/edge/shift laws) ----
 
 law offset_at_split:
   for +before: List<&2, K.Tok>
@@ -1835,49 +2059,133 @@ def L.offset_cell(before, ac, c, ar, r, after, cols, rows, band):
     L.expect_offset(band, L.qual_after(before, False{}), cols, rows, ac, c, ar, r),
     offset_cell_eq(L.qual_after(before, False{}), ac, c, ar, r, cols, rows, band))
 
-law in_band_top_left:
-  for +left: Nat
-  for +w: Nat
-  for +top: Nat
-  for +h: Nat
-  {L.in_band(K.Band{left, Nat.add(left, w), top, Nat.add(top, h)}, left, top) == True{} : Bool}
-def in_band_top_left(left, w, top, h):
-  and_true(Nat.is_le(left, left),
-    Bool.and(Nat.is_le(left, Nat.add(left, w)), Bool.and(Nat.is_le(top, top), Nat.is_le(top, Nat.add(top, h)))),
-    le_refl(left),
-    and_true(Nat.is_le(left, Nat.add(left, w)), Bool.and(Nat.is_le(top, top), Nat.is_le(top, Nat.add(top, h))),
-      le_add(left, w),
-      and_true(Nat.is_le(top, top), Nat.is_le(top, Nat.add(top, h)), le_refl(top), le_add(top, h))))
-
-law in_band_bottom_right:
-  for +left: Nat
-  for +w: Nat
-  for +top: Nat
-  for +h: Nat
-  {L.in_band(K.Band{left, Nat.add(left, w), top, Nat.add(top, h)}, Nat.add(left, w), Nat.add(top, h)) == True{} : Bool}
-def in_band_bottom_right(left, w, top, h):
-  and_true(Nat.is_le(left, Nat.add(left, w)),
-    Bool.and(Nat.is_le(Nat.add(left, w), Nat.add(left, w)), Bool.and(Nat.is_le(top, Nat.add(top, h)), Nat.is_le(Nat.add(top, h), Nat.add(top, h)))),
-    le_add(left, w),
-    and_true(Nat.is_le(Nat.add(left, w), Nat.add(left, w)), Bool.and(Nat.is_le(top, Nat.add(top, h)), Nat.is_le(Nat.add(top, h), Nat.add(top, h))),
-      le_refl(Nat.add(left, w)),
-      and_true(Nat.is_le(top, Nat.add(top, h)), Nat.is_le(Nat.add(top, h), Nat.add(top, h)), le_add(top, h), le_refl(Nat.add(top, h)))))
-
-def L.offset_band_top_left_edges(before, ac, left, w, ar, top, h, after, cols, rows, unq):
-  +b = {K.Band{left, Nat.add(left, w), top, Nat.add(top, h)} : K.Band}
-  %Equal.sym(Maybe<&2, K.Tok>, List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{ac, left, ar, top} <> after), cols, rows, Some{b}), List.length(&2, K.Tok, before)), Some{L.expect_offset(Some{b}, L.qual_after(before, False{}), cols, rows, ac, left, ar, top)}, L.offset_cell(before, ac, left, ar, top, after, cols, rows, Some{b})) : {_ == Some{L.expect_cell(ac, L.shifted(ac, cols, left), ar, L.shifted(ar, rows, top))} : Maybe<&2, K.Tok>}
-  %Equal.sym(Bool, L.qual_after(before, False{}), False{}, unq) : {Some{L.expect_offset(Some{b}, _, cols, rows, ac, left, ar, top)} == Some{L.expect_cell(ac, L.shifted(ac, cols, left), ar, L.shifted(ar, rows, top))} : Maybe<&2, K.Tok>}
-  %Equal.sym(Bool, L.in_band(b, left, top), True{}, in_band_top_left(left, w, top, h)) : {Some{Bool.pick(K.Tok, _, L.expect_cell(ac, L.shifted(ac, cols, left), ar, L.shifted(ar, rows, top)), L.expect_cell(ac, left, ar, top))} == Some{L.expect_cell(ac, L.shifted(ac, cols, left), ar, L.shifted(ar, rows, top))} : Maybe<&2, K.Tok>}
+def L.offset_no_band_moves_up(before, c, r, after, dc, dr, ok):
+  %Equal.sym(Maybe<&2, K.Tok>, List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{False{}, c, False{}, r} <> after), K.Up{dc}, K.Up{dr}, None{}), List.length(&2, K.Tok, before)), Some{K.offset_tok(L.qual_after(before, False{}), K.Cell{False{}, c, False{}, r}, K.Up{dc}, K.Up{dr}, None{})}, offset_at_split(before, K.Cell{False{}, c, False{}, r}, after, K.Up{dc}, K.Up{dr}, None{})) : {_ == Some{K.Cell{False{}, Nat.add(dc, c), False{}, Nat.add(dr, r)}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, K.in_grid(Nat.add(dc, c), Nat.add(dr, r)), True{}, ok) : {Some{K.grid_cell.if(_, False{}, Nat.add(dc, c), False{}, Nat.add(dr, r))} == Some{K.Cell{False{}, Nat.add(dc, c), False{}, Nat.add(dr, r)}} : Maybe<&2, K.Tok>}
   {==}
 
-def L.offset_band_bottom_right_edges(before, ac, left, w, ar, top, h, after, cols, rows, unq):
-  +b = {K.Band{left, Nat.add(left, w), top, Nat.add(top, h)} : K.Band}
-  %Equal.sym(Maybe<&2, K.Tok>, List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{ac, Nat.add(left, w), ar, Nat.add(top, h)} <> after), cols, rows, Some{b}), List.length(&2, K.Tok, before)), Some{L.expect_offset(Some{b}, L.qual_after(before, False{}), cols, rows, ac, Nat.add(left, w), ar, Nat.add(top, h))}, L.offset_cell(before, ac, Nat.add(left, w), ar, Nat.add(top, h), after, cols, rows, Some{b})) : {_ == Some{L.expect_cell(ac, L.shifted(ac, cols, Nat.add(left, w)), ar, L.shifted(ar, rows, Nat.add(top, h)))} : Maybe<&2, K.Tok>}
-  %Equal.sym(Bool, L.qual_after(before, False{}), False{}, unq) : {Some{L.expect_offset(Some{b}, _, cols, rows, ac, Nat.add(left, w), ar, Nat.add(top, h))} == Some{L.expect_cell(ac, L.shifted(ac, cols, Nat.add(left, w)), ar, L.shifted(ar, rows, Nat.add(top, h)))} : Maybe<&2, K.Tok>}
-  %Equal.sym(Bool, L.in_band(b, Nat.add(left, w), Nat.add(top, h)), True{}, in_band_bottom_right(left, w, top, h)) : {Some{Bool.pick(K.Tok, _, L.expect_cell(ac, L.shifted(ac, cols, Nat.add(left, w)), ar, L.shifted(ar, rows, Nat.add(top, h))), L.expect_cell(ac, Nat.add(left, w), ar, Nat.add(top, h)))} == Some{L.expect_cell(ac, L.shifted(ac, cols, Nat.add(left, w)), ar, L.shifted(ar, rows, Nat.add(top, h)))} : Maybe<&2, K.Tok>}
+law in_band_false_of_out.case:
+  for b1: Bool
+  for b2: Bool
+  for b3: Bool
+  for b4: Bool
+  for +left: Nat
+  for +right: Nat
+  for +top: Nat
+  for +bottom: Nat
+  for +c: Nat
+  for +r: Nat
+  for e1: {Nat.is_lt(c, left) == b1 : Bool}
+  for e2: {Nat.is_lt(right, c) == b2 : Bool}
+  for e3: {Nat.is_lt(r, top) == b3 : Bool}
+  for e4: {Nat.is_lt(bottom, r) == b4 : Bool}
+  for out: {Bool.or(b1, Bool.or(b2, Bool.or(b3, b4))) == True{} : Bool}
+  {K.in_band(K.Band{left, right, top, bottom}, c, r) == False{} : Bool}
+def in_band_false_of_out.case(b1, b2, b3, b4, left, right, top, bottom, c, r, e1, e2, e3, e4, out):
+  match b1 b2 b3 b4:
+    case True{} _ _ _:
+      %Equal.sym(Bool, Nat.is_le(left, c), False{}, lt_not_le(c, left, e1)) : {Bool.and(_, Bool.and(Nat.is_le(c, right), Bool.and(Nat.is_le(top, r), Nat.is_le(r, bottom)))) == False{} : Bool}
+      {==}
+    case False{} True{} _ _:
+      %Equal.sym(Bool, Nat.is_le(c, right), False{}, lt_not_le(right, c, e2)) : {Bool.and(Nat.is_le(left, c), Bool.and(_, Bool.and(Nat.is_le(top, r), Nat.is_le(r, bottom)))) == False{} : Bool}
+      and_false_r(Nat.is_le(left, c))
+    case False{} False{} True{} _:
+      %Equal.sym(Bool, Nat.is_le(top, r), False{}, lt_not_le(r, top, e3)) : {Bool.and(Nat.is_le(left, c), Bool.and(Nat.is_le(c, right), Bool.and(_, Nat.is_le(r, bottom)))) == False{} : Bool}
+      %Equal.sym(Bool, Bool.and(Nat.is_le(c, right), False{}), False{}, and_false_r(Nat.is_le(c, right))) : {Bool.and(Nat.is_le(left, c), _) == False{} : Bool}
+      and_false_r(Nat.is_le(left, c))
+    case False{} False{} False{} True{}:
+      %Equal.sym(Bool, Nat.is_le(r, bottom), False{}, lt_not_le(bottom, r, e4)) : {Bool.and(Nat.is_le(left, c), Bool.and(Nat.is_le(c, right), Bool.and(Nat.is_le(top, r), _))) == False{} : Bool}
+      %Equal.sym(Bool, Bool.and(Nat.is_le(top, r), False{}), False{}, and_false_r(Nat.is_le(top, r))) : {Bool.and(Nat.is_le(left, c), Bool.and(Nat.is_le(c, right), _)) == False{} : Bool}
+      %Equal.sym(Bool, Bool.and(Nat.is_le(c, right), False{}), False{}, and_false_r(Nat.is_le(c, right))) : {Bool.and(Nat.is_le(left, c), _) == False{} : Bool}
+      and_false_r(Nat.is_le(left, c))
+    case False{} False{} False{} False{}:
+      Empty.absurd({K.in_band(K.Band{left, right, top, bottom}, c, r) == False{} : Bool}, clash_ft(out))
+
+law offset_outside_band_cell:
+  for q: Bool
+  for +ac: Bool
+  for +c: Nat
+  for +ar: Bool
+  for +r: Nat
+  for +cols: K.Shift
+  for +rows: K.Shift
+  for +left: Nat
+  for +right: Nat
+  for +top: Nat
+  for +bottom: Nat
+  for out: {Bool.or(Nat.is_lt(c, left), Bool.or(Nat.is_lt(right, c), Bool.or(Nat.is_lt(r, top), Nat.is_lt(bottom, r)))) == True{} : Bool}
+  for ok: {L.in_grid(c, r) == True{} : Bool}
+  {K.offset_tok(q, K.Cell{ac, c, ar, r}, cols, rows, Some{K.Band{left, right, top, bottom}}) == K.Cell{ac, c, ar, r} : K.Tok}
+def offset_outside_band_cell(q, ac, c, ar, r, cols, rows, left, right, top, bottom, out, ok):
+  match q:
+    case True{}:
+      %Equal.sym(Bool, K.in_grid(c, r), True{}, ok) : {K.grid_cell.if(_, ac, c, ar, r) == K.Cell{ac, c, ar, r} : K.Tok}
+      {==}
+    case False{}:
+      %Equal.sym(Bool, K.in_band(K.Band{left, right, top, bottom}, c, r), False{}, in_band_false_of_out.case(Nat.is_lt(c, left), Nat.is_lt(right, c), Nat.is_lt(r, top), Nat.is_lt(bottom, r), left, right, top, bottom, c, r, {==}, {==}, {==}, {==}, out)) : {K.offset_cell.if(_, ac, c, ar, r, cols, rows) == K.Cell{ac, c, ar, r} : K.Tok}
+      %Equal.sym(Bool, K.in_grid(c, r), True{}, ok) : {K.grid_cell.if(_, ac, c, ar, r) == K.Cell{ac, c, ar, r} : K.Tok}
+      {==}
+
+def L.offset_outside_band_stays(before, ac, c, ar, r, after, cols, rows, left, right, top, bottom, out, ok):
+  %Equal.sym(Maybe<&2, K.Tok>, List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{ac, c, ar, r} <> after), cols, rows, Some{K.Band{left, right, top, bottom}}), List.length(&2, K.Tok, before)), Some{K.offset_tok(L.qual_after(before, False{}), K.Cell{ac, c, ar, r}, cols, rows, Some{K.Band{left, right, top, bottom}})}, offset_at_split(before, K.Cell{ac, c, ar, r}, after, cols, rows, Some{K.Band{left, right, top, bottom}})) : {_ == Some{K.Cell{ac, c, ar, r}} : Maybe<&2, K.Tok>}
+  Equal.cong(K.Tok, Maybe<&2, K.Tok>, x => Some{x},
+    K.offset_tok(L.qual_after(before, False{}), K.Cell{ac, c, ar, r}, cols, rows, Some{K.Band{left, right, top, bottom}}),
+    K.Cell{ac, c, ar, r},
+    offset_outside_band_cell(L.qual_after(before, False{}), ac, c, ar, r, cols, rows, left, right, top, bottom, out, ok))
+
+law offset_band_edge_up:
+  for +before: List<&2, K.Tok>
+  for +c: Nat
+  for +r: Nat
+  for +after: List<&2, K.Tok>
+  for +dc: Nat
+  for +dr: Nat
+  for +b: K.Band
+  for unq: {L.qual_after(before, False{}) == False{} : Bool}
+  for ib: {K.in_band(b, c, r) == True{} : Bool}
+  for ok: {L.in_grid(Nat.add(dc, c), Nat.add(dr, r)) == True{} : Bool}
+  {List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{False{}, c, False{}, r} <> after), K.Up{dc}, K.Up{dr}, Some{b}), List.length(&2, K.Tok, before))
+    == Some{K.Cell{False{}, Nat.add(dc, c), False{}, Nat.add(dr, r)}} : Maybe<&2, K.Tok>}
+def offset_band_edge_up(before, c, r, after, dc, dr, b, unq, ib, ok):
+  %Equal.sym(Maybe<&2, K.Tok>, List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{False{}, c, False{}, r} <> after), K.Up{dc}, K.Up{dr}, Some{b}), List.length(&2, K.Tok, before)), Some{K.offset_tok(L.qual_after(before, False{}), K.Cell{False{}, c, False{}, r}, K.Up{dc}, K.Up{dr}, Some{b})}, offset_at_split(before, K.Cell{False{}, c, False{}, r}, after, K.Up{dc}, K.Up{dr}, Some{b})) : {_ == Some{K.Cell{False{}, Nat.add(dc, c), False{}, Nat.add(dr, r)}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, L.qual_after(before, False{}), False{}, unq) : {Some{K.offset_cell.if(K.offset_active(Some{b}, _, c, r), False{}, c, False{}, r, K.Up{dc}, K.Up{dr})} == Some{K.Cell{False{}, Nat.add(dc, c), False{}, Nat.add(dr, r)}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, K.in_band(b, c, r), True{}, ib) : {Some{K.offset_cell.if(_, False{}, c, False{}, r, K.Up{dc}, K.Up{dr})} == Some{K.Cell{False{}, Nat.add(dc, c), False{}, Nat.add(dr, r)}} : Maybe<&2, K.Tok>}
+  %Equal.sym(Bool, K.in_grid(Nat.add(dc, c), Nat.add(dr, r)), True{}, ok) : {Some{K.grid_cell.if(_, False{}, Nat.add(dc, c), False{}, Nat.add(dr, r))} == Some{K.Cell{False{}, Nat.add(dc, c), False{}, Nat.add(dr, r)}} : Maybe<&2, K.Tok>}
   {==}
 
-# ---- 12. Exact cell behavior under replace ----
+def L.offset_band_left_edge(before, left, right, top, r, bottom, after, dc, dr, unq, lr, tr, rb, ok):
+  offset_band_edge_up(before, left, r, after, dc, dr, K.Band{left, right, top, bottom}, unq,
+    and_true(Nat.is_le(left, left), Bool.and(Nat.is_le(left, right), Bool.and(Nat.is_le(top, r), Nat.is_le(r, bottom))),
+      le_refl(left),
+      and_true(Nat.is_le(left, right), Bool.and(Nat.is_le(top, r), Nat.is_le(r, bottom)),
+        lr, and_true(Nat.is_le(top, r), Nat.is_le(r, bottom), tr, rb))),
+    ok)
+
+def L.offset_band_right_edge(before, left, right, top, r, bottom, after, dc, dr, unq, lr, tr, rb, ok):
+  offset_band_edge_up(before, right, r, after, dc, dr, K.Band{left, right, top, bottom}, unq,
+    and_true(Nat.is_le(left, right), Bool.and(Nat.is_le(right, right), Bool.and(Nat.is_le(top, r), Nat.is_le(r, bottom))),
+      lr,
+      and_true(Nat.is_le(right, right), Bool.and(Nat.is_le(top, r), Nat.is_le(r, bottom)),
+        le_refl(right), and_true(Nat.is_le(top, r), Nat.is_le(r, bottom), tr, rb))),
+    ok)
+
+def L.offset_band_top_edge(before, left, c, right, top, bottom, after, dc, dr, unq, lc, cr, tb, ok):
+  offset_band_edge_up(before, c, top, after, dc, dr, K.Band{left, right, top, bottom}, unq,
+    and_true(Nat.is_le(left, c), Bool.and(Nat.is_le(c, right), Bool.and(Nat.is_le(top, top), Nat.is_le(top, bottom))),
+      lc,
+      and_true(Nat.is_le(c, right), Bool.and(Nat.is_le(top, top), Nat.is_le(top, bottom)),
+        cr, and_true(Nat.is_le(top, top), Nat.is_le(top, bottom), le_refl(top), tb))),
+    ok)
+
+def L.offset_band_bottom_edge(before, left, c, right, top, bottom, after, dc, dr, unq, lc, cr, tb, ok):
+  offset_band_edge_up(before, c, bottom, after, dc, dr, K.Band{left, right, top, bottom}, unq,
+    and_true(Nat.is_le(left, c), Bool.and(Nat.is_le(c, right), Bool.and(Nat.is_le(top, bottom), Nat.is_le(bottom, bottom))),
+      lc,
+      and_true(Nat.is_le(c, right), Bool.and(Nat.is_le(top, bottom), Nat.is_le(bottom, bottom)),
+        cr, and_true(Nat.is_le(top, bottom), Nat.is_le(bottom, bottom), tb, le_refl(bottom)))),
+    ok)
+
+# ---- 12. Exact cell behavior under replace (general spec + independent direct laws) ----
 
 law replace_at_split:
   for +before: List<&2, K.Ref>
@@ -1898,3 +2206,9 @@ def L.replace_cell(before, ac, c, ar, r, to, after):
     K.replace_cell(L.ref_qual_after(before, False{}), ac, ar, to),
     L.expect_replaced(L.ref_qual_after(before, False{}), ac, ar, to),
     replace_cell_eq(L.ref_qual_after(before, False{}), ac, ar, to))
+
+def L.replace_single_moved_cell(ac, c, ar, r, tc, tr):
+  {==}
+
+def L.replace_single_unmoved_cell(ac, c, ar, r):
+  {==}
