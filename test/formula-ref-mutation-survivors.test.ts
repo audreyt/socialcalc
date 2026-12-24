@@ -131,6 +131,14 @@ describe("OffsetFormulaCoords column band guard (id=1172, id=1174, id=1176, id=1
     // wrongly activates the guard and freezes column J.
     expect(SC.OffsetFormulaCoords("J1", 1, 0, { endCol: 5 })).toBe("K1");
   });
+
+  test("a NaN startCol clamps to 0 in clampNat instead of leaking NaN into band bounds", async () => {
+    const SC = await loadSocialCalc();
+    // Baseline SocialCalc treats `1 < NaN` as false so A1 shifts to B1.
+    // Dropping clampNat's `!(n > 0)` guard passes NaN into the Bend kernel,
+    // where `cmp_new(NaN, 1)` yields GT and freezes A1.
+    expect(SC.OffsetFormulaCoords("A1", 1, 0, { startCol: Number.NaN, endCol: 5 })).toBe("B1");
+  });
 });
 
 describe("OffsetFormulaCoords row band guard (id=1190, id=1192, id=1193, id=1194, id=1195, id=1196, id=1197, id=1199, id=1200, id=1203, id=1206, id=1207, id=1208)", () => {
@@ -221,6 +229,14 @@ describe("AdjustFormulaCoords overflow to #REF!", () => {
     // row/col-underflow pair proven equivalent above.
     expect(SC.AdjustFormulaCoords("A1", 1, 750, 1, 0)).toBe("#REF!");
   });
+
+  test("non-operator tokens with operator-like text do not flip sheet-qualification state", async () => {
+    const SC = await loadSocialCalc();
+    // A string token "!" is TOK_OTHER, not TOK_BANG, so the following A1 still shifts.
+    expect(SC.AdjustFormulaCoords('"!" A1', 1, 1, 1, 0)).toBe('"!"B1');
+    // A string token between "!" and A1 is TOK_OTHER, not TOK_SIGN, so sheetref stays sticky.
+    expect(SC.AdjustFormulaCoords('Sheet1! "x" A1', 1, 1, 1, 0)).toBe('SHEET1!"x"A1');
+  });
 });
 
 // --------------------------------------------------------------------------
@@ -305,6 +321,8 @@ describe("RewriteSheetNameInFormula match guards", () => {
     // the free name into the new sheet name.
     expect(SC.RewriteSheetNameInFormula("Old+1", "Old", "New", normalize)).toBe("Old+1");
     expect(SC.RewriteSheetNameInFormula("Old", "Old", "New", normalize)).toBe("Old");
+    // A string literal "!" has text === "!" but type === token_string, not token_op.
+    expect(SC.RewriteSheetNameInFormula('Old "!"', "Old", "New", normalize)).toBe('Old "!"');
   });
 
   test("unrelated formulas are returned byte-for-byte (no token reserialization)", async () => {
@@ -368,6 +386,12 @@ describe("RewriteSheetNameInFormula delete-band collapse", () => {
       "#REF!:MYNAME",
     );
     expect(SC.RewriteSheetNameInFormula("Old!A1&B2", "Old", null, normalize)).toBe("#REF!&B2");
+    // A string literal ":" is not an operator token and must not trigger range collapse.
+    expect(SC.RewriteSheetNameInFormula('Old!A1 ":" B2', "Old", null, normalize)).toBe(
+      '#REF!":"B2',
+    );
+    // A trailing ":" with no following token must stop cleanly without reading past EOF.
+    expect(SC.RewriteSheetNameInFormula("Old!A1:", "Old", null, normalize)).toBe("#REF!:");
   });
 });
 
