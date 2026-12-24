@@ -6,14 +6,29 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+
+import { parse } from "@babel/parser";
+import { minify } from "vite-plus";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const lockPath = join(root, "core/core.lock.json");
 const SOURCES = ["kernel.bend", "LAWS.bend", "PROOF.bend"];
+
+/** Public functions each core is allowed and required to expose. */
+const CORE_EXPORTS = {
+  "formula-ref": ["adjust", "offset", "replace"],
+};
 
 /** @returns {string[]} */
 export const cores = () => {
@@ -60,55 +75,116 @@ export function coreFiles(name) {
 }
 
 /**
- * Wraps a Bend-emitted ES module (which ends with one `export default { ... };`)
- * into a global script defining `const <Name>Kernel = (function () { ... })();`
- * for SocialCalc's concatenated UMD factory.
+ * Wraps a Bend-emitted ES module (ending with one `export default { ... };`)
+ * into a global script defining `const <Name>Kernel = (function () { ... })();`,
+ * keeping only the core's public exports and pruning unreachable Bend runtime
+ * helpers with Oxc (without mangling or stripping whitespace).
  * @param {string} name
  * @param {string} moduleSource
  * @param {string} compilerVersion
- * @returns {string}
+ * @returns {Promise<string>}
  */
-export function wrapEmittedModule(name, moduleSource, compilerVersion) {
+export async function wrapEmittedModule(name, moduleSource, compilerVersion) {
   const version = compilerVersion.trim();
   if (!version) {
     throw new Error(`core/${name}: compilerVersion is required`);
   }
+  const requiredExports = Object.hasOwn(CORE_EXPORTS, name) ? CORE_EXPORTS[name] : null;
+  if (!requiredExports) {
+    throw new Error(`core/${name}: missing public export list in CORE_EXPORTS`);
+  }
+
   const normalized = moduleSource.replace(/\r\n/g, "\n");
-  const defaultMatches = [...normalized.matchAll(/(?:^|[;\n])[ \t]*export[ \t]+default\b/g)];
-  if (defaultMatches.length !== 1) {
+  const ast = parse(normalized, { sourceType: "module" });
+  const body = ast.program.body;
+  const defaultDecls = body.filter((stmt) => stmt.type === "ExportDefaultDeclaration");
+  if (defaultDecls.length !== 1) {
     throw new Error(
-      `core/${name}: expected exactly 1 default export in Bend output, found ${defaultMatches.length}`,
+      `core/${name}: expected exactly 1 default export in Bend output, found ${defaultDecls.length}`,
     );
   }
-  const match = /(^|[;\n])[ \t]*export[ \t]+default[ \t]+(\{[\s\S]*\});[ \t]*\n?$/.exec(normalized);
-  if (!match) {
+  const hasOtherModuleSyntax = body.some(
+    (stmt) =>
+      stmt.type === "ImportDeclaration" ||
+      stmt.type === "ExportNamedDeclaration" ||
+      stmt.type === "ExportAllDeclaration",
+  );
+  if (hasOtherModuleSyntax) {
+    throw new Error(`core/${name}: unexpected ES module import/export statement in Bend output`);
+  }
+  const lastStmt = body.at(-1);
+  if (
+    !lastStmt ||
+    lastStmt.type !== "ExportDefaultDeclaration" ||
+    lastStmt.declaration.type !== "ObjectExpression"
+  ) {
     throw new Error(
       `core/${name}: Bend output must end with a single default object export (\`export default { ... };\`)`,
     );
   }
-  const prefix = normalized.slice(0, match.index + match[1].length);
-  if (/(?:^|[;\n])[ \t]*(?:export|import)\b/.test(prefix)) {
-    throw new Error(`core/${name}: unexpected ES module import/export statement in Bend output`);
+
+  /** @type {Map<string, string>} */
+  const exportedProps = new Map();
+  for (const prop of lastStmt.declaration.properties) {
+    if (prop.type !== "ObjectProperty" || prop.computed) {
+      throw new Error(`core/${name}: unsupported property shape in Bend default export`);
+    }
+    const key =
+      prop.key.type === "StringLiteral"
+        ? prop.key.value
+        : prop.key.type === "Identifier"
+          ? prop.key.name
+          : null;
+    if (!key) {
+      throw new Error(`core/${name}: unsupported property key in Bend default export`);
+    }
+    exportedProps.set(key, normalized.slice(prop.start ?? 0, prop.end ?? 0));
   }
-  const exportedObject = match[2];
-  if (/(?:^|[;\n])[ \t]*(?:export|import)\b/.test(exportedObject)) {
-    throw new Error(`core/${name}: unexpected ES module statement inside default export object`);
+
+  const missing = requiredExports.filter((fn) => !exportedProps.has(fn));
+  if (missing.length > 0) {
+    throw new Error(`core/${name}: Bend output missing required export(s): ${missing.join(", ")}`);
   }
 
   const constName = kernelConstName(name);
-  const versionText = `Bend ${version.replace(/^bend\s+/i, "")}`;
-  const sep = match[1] === ";" ? ";\n" : match[1];
-  const body = `${normalized.slice(0, match.index)}${sep}return ${exportedObject};`.trimEnd();
+  const keptProps = requiredExports.map((fn) => `  ${exportedProps.get(fn)},`).join("\n");
+  const prefix = normalized.slice(0, lastStmt.start ?? 0).trimEnd();
+  const iife = [
+    `const ${constName} = (function () {`,
+    `"use strict";`,
+    prefix,
+    `return {`,
+    keptProps,
+    `};`,
+    `})();`,
+    "",
+  ].join("\n");
 
+  const pruned = await minify(outputPath(name), iife, {
+    compress: {
+      unused: true,
+      joinVars: false,
+      sequences: false,
+    },
+    mangle: false,
+    codegen: {
+      removeWhitespace: false,
+      legalComments: "none",
+    },
+  });
+  if (pruned.errors.length > 0) {
+    throw new Error(
+      `core/${name}: failed to prune generated JS:\n${pruned.errors.map((e) => e.message).join("\n")}`,
+    );
+  }
+
+  const versionText = `Bend ${version.replace(/^bend\s+/i, "")}`;
   return [
     `// Generated from core/${name}/kernel.bend (proved by LAWS.bend and PROOF.bend) — do not edit.`,
     `// Regenerate with: node scripts/core.mjs build`,
     `// Runtime helpers emitted by ${versionText} (https://github.com/bendlang/bend): Copyright 2026 HigherOrderCO, Apache-2.0 (see LICENSE.txt and LEGAL.txt).`,
     `/** @type {${constName}Api} */`,
-    `const ${constName} = (function () {`,
-    `"use strict";`,
-    body,
-    `})();`,
+    pruned.code.trimEnd(),
     "",
   ].join("\n");
 }
@@ -125,7 +201,7 @@ function prove(name) {
   }
 }
 
-function emitWrapped(name, scratchDir, compilerVersion) {
+async function emitWrapped(name, scratchDir, compilerVersion) {
   const rawPath = join(scratchDir, `${name}.mjs`);
   run("bend", ["kernel.bend", "-o", rawPath], { cwd: join(root, "core", name) });
   const raw = readFileSync(rawPath, "utf8");
@@ -134,13 +210,13 @@ function emitWrapped(name, scratchDir, compilerVersion) {
 
 const bendVersion = () => run("bend", ["version"]).trim();
 
-function build() {
+async function build() {
   const version = bendVersion();
   const scratch = mkdtempSync(join(tmpdir(), "socialcalc-core-"));
   try {
     for (const name of cores()) {
       prove(name);
-      const wrapped = emitWrapped(name, scratch, version);
+      const wrapped = await emitWrapped(name, scratch, version);
       writeFileSync(join(root, outputPath(name)), wrapped);
       console.log(`PROVED ${name}`);
     }
@@ -151,7 +227,7 @@ function build() {
   }
 }
 
-function check() {
+async function check() {
   const lock = JSON.parse(readFileSync(lockPath, "utf8"));
   const foundBend = bendVersion();
   if (foundBend !== lock.bend) {
@@ -174,7 +250,7 @@ function check() {
     for (const name of coreList) {
       prove(name);
       const freshPath = join(scratch, `${name}-kernel.generated.js`);
-      writeFileSync(freshPath, emitWrapped(name, scratch, foundBend));
+      writeFileSync(freshPath, await emitWrapped(name, scratch, foundBend));
       const committedRel = outputPath(name);
       const committedPath = join(root, committedRel);
       const freshHash = sha256File(freshPath);
@@ -197,7 +273,9 @@ function check() {
   }
 }
 
-const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+const isMain =
+  Boolean(process.argv[1]) &&
+  realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
 if (isMain) {
   const commands = { build, check };
   const [name] = process.argv.slice(2);
@@ -206,5 +284,5 @@ if (isMain) {
     console.error("usage: node scripts/core.mjs build | check");
     process.exit(2);
   }
-  command();
+  await command();
 }

@@ -44,7 +44,7 @@ describe("Bend-generated cores", () => {
   });
 
   test("dist/SocialCalc.js ships the committed generated kernel before formula-ref.ts", () => {
-    const bundle = read("dist/SocialCalc.js");
+    const bundle = read("dist/SocialCalc.js").replace(/\r\n/g, "\n");
     const hasInstrumented =
       process.env.SOCIALCALC_COVERAGE !== "1" && process.env.SOCIALCALC_MUTATION_RUN !== "1";
     const instrumented = hasInstrumented ? read("dist/SocialCalc.instrumented.js") : null;
@@ -65,35 +65,30 @@ describe("Bend-generated cores", () => {
     }
   });
 
-  test("generated kernel exposes its global API and wrapper rejects unexpected module shapes", () => {
+  test("generated kernel exposes only its public API and wrapper rejects unexpected shapes", async () => {
     const generated = read("js/formula-ref-kernel.generated.js");
     const kernel = vm.runInNewContext(`${generated}\nFormulaRefKernel;`) as typeof FormulaRefKernel;
-    expect(typeof kernel.adjust).toBe("function");
-    expect(typeof kernel.offset).toBe("function");
-    expect(typeof kernel.replace).toBe("function");
+    expect(Object.keys(kernel).sort()).toEqual(["adjust", "offset", "replace"]);
     expect(kernel.adjust({ $: "Nil" }, { $: "Same" }, { $: "Same" })).toEqual({ $: "Nil" });
 
-    for (const [src, key, want] of [
-      ['const x = 1;export default { "a": () => x };\n', "a", 1],
-      ['function f() { return 2; }\nexport default { "f": f };\n', "f", 2],
-    ] as const) {
-      const wrapped = wrapEmittedModule("formula-ref", src, "bend 2.0.41");
-      const out = vm.runInNewContext(`${wrapped}\nFormulaRefKernel;`) as Record<
-        string,
-        () => number
-      >;
-      expect(out[key]!()).toBe(want);
-    }
+    const sample =
+      'function dead() { return 2n; }\nconst x = 1;export default { "dead": dead, "adjust": () => x, "offset": () => 2, "replace": () => 3 };\n';
+    const wrapped = await wrapEmittedModule("formula-ref", sample, "bend 2.0.41");
+    expect(wrapped).not.toContain("2n");
+    const out = vm.runInNewContext(`${wrapped}\nFormulaRefKernel;`) as Record<string, () => number>;
+    expect(Object.keys(out).sort()).toEqual(["adjust", "offset", "replace"]);
+    expect([out.adjust!(), out.offset!(), out.replace!()]).toEqual([1, 2, 3]);
 
     for (const [bad, pattern] of [
       ["const x = 1;\n", /1 default export/],
-      ["export default {};\nexport default {};\n", /1 default export/],
+      ["export default {};\nexport default {};\n", /one default export/i],
       ["export default 42;\n", /default object export/],
       ["export default {};\nconst extra = 1;\n", /default object export/],
       ["export const y = 1;\nexport default {};\n", /unexpected ES module/],
       ['import "x";\nexport default {};\n', /unexpected ES module/],
+      ['export default { "adjust": () => 1, "offset": () => 2 };\n', /missing required export/],
     ] as const) {
-      expect(() => wrapEmittedModule("formula-ref", bad, "bend 2.0.41")).toThrow(pattern);
+      await expect(wrapEmittedModule("formula-ref", bad, "bend 2.0.41")).rejects.toThrow(pattern);
     }
   });
 });
