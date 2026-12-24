@@ -7,7 +7,8 @@ name: Release
 #
 #   core              format, lint, typecheck, strict typecheck, build, unit
 #                     tests, test credibility guard, Dafny verification, Lean
-#                     generation, blocking high/critical dependency audit.
+#                     generation, Bend core verification, blocking high/critical
+#                     dependency audit.
 #   coverage          source-attributed coverage (`vp run test:coverage`),
 #                     enforces the per-file/global floors in vite.config.ts.
 #                     Uploads coverage/lcov-report + lcov.info even when a
@@ -176,6 +177,26 @@ jobs:
                    lemma/lookup-result.types.lean lemma/lookup-result.def.lean lemma/lookup-result.proof.lean; do
             test -s "$f"
           done
+
+      # `bend --verdict` compiles bend2/bendtt.lean on first run with Lean v4.34.0.
+      - name: Setup Lean 4.34.0 (for bend --verdict)
+        run: |
+          set -euo pipefail
+          LEAN_ARCHIVE="$RUNNER_TEMP/lean-4.34.0-linux.tar.zst"
+          curl -fsSL "https://github.com/leanprover/lean4/releases/download/v4.34.0/lean-4.34.0-linux.tar.zst" -o "$LEAN_ARCHIVE"
+          echo "caaa98356098c85dc0fcbbd28e1ec66f39eb6551829972b752ff20e1286b646b  $LEAN_ARCHIVE" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$LEAN_ARCHIVE" -C "$RUNNER_TEMP/lean"
+          echo "$RUNNER_TEMP/lean/lean-4.34.0-linux/bin" >> "$GITHUB_PATH"
+
+      - name: Install Bend 2.0.41
+        run: |
+          set -euo pipefail
+          vp exec node scripts/install-bend.mjs "$RUNNER_TEMP/bend-bin"
+          echo "$RUNNER_TEMP/bend-bin" >> "$GITHUB_PATH"
+
+      - name: Verify Bend proofs and generated core
+        run: vp run core:check
 
       - name: Dependency audit — high/critical (blocking)
         run: |
