@@ -398,18 +398,24 @@ hatch.
 
 ## Formula-reference compatibility
 
-`js/formula-ref.ts` is the shipping implementation for
-`OffsetFormulaCoords`, `AdjustFormulaCoords`, `ReplaceFormulaCoords`, and A1
-coordinate algebra. Unless a command-level spreadsheet scenario proves a bug,
-current SocialCalc behavior is the compatibility oracle.
+`core/formula-ref/kernel.bend` (emitted as `js/formula-ref-kernel.generated.js`)
+decides reference rewrites for `OffsetFormulaCoords`, `AdjustFormulaCoords`,
+and `ReplaceFormulaCoords`. `js/formula-ref.ts` is the TypeScript host
+(tokenizing, `ROW_LIMIT` marshaling, and printing) and keeps A1 coordinate
+algebra and `RewriteSheetNameInFormula`. The compatibility oracle is the pinned
+`socialcalc@3.0.8` fixture and the test suite, unless a command-level
+spreadsheet scenario proves a bug.
 
 Required matrix for formula-reference changes:
 
 ```bash
 vp build
-vp test run test/formula-rewrite-cases.test.ts test/formula-rewrite-regressions.test.ts
+vp test run test/core-generated.test.ts test/differential/reference-rewriting-generated.test.ts test/formula-rewrite-cases.test.ts test/formula-rewrite-regressions.test.ts
 vp check
 ```
+
+If you edit `core/formula-ref/`, run `vp run core:build` and `vp run core:check`
+first (see [`core/README.md`](core/README.md)).
 
 Compatibility rules:
 
@@ -424,6 +430,8 @@ Compatibility rules:
 
 The primary fixtures and regressions are:
 
+- `test/core-generated.test.ts`
+- `test/differential/reference-rewriting-generated.test.ts`
 - `test/fixtures/formula-rewrite-cases.json`
 - `test/formula-rewrite-cases.test.ts`
 - `test/formula-rewrite-regressions.test.ts`
@@ -431,13 +439,25 @@ The primary fixtures and regressions are:
 - `test/filldown-persistence.test.ts`
 - `test/sheet-coverage-b.test.ts`
 
-## LemmaScript verification
+## Formal verification
 
-Shipping global scripts cannot be extracted directly by LemmaScript. The
-exported `lemma/*.ts` facades mirror selected pure behavior, Dafny/Lean reason
-about those facades, and Vitest compares them with the shipping bundle. This is
-a formal boundary around the named policies, not a proof of the full DOM or
-command system.
+### Bend 2 kernel
+
+Formula-reference rewrite decisions (`adjust`, `offset`, `replace`) live in
+`core/formula-ref/kernel.bend`, with laws in `core/formula-ref/LAWS.bend` and
+proofs in `core/formula-ref/PROOF.bend`. `vp run core:build` proves the kernel
+with Bend 2.0.41, emits `js/formula-ref-kernel.generated.js`, and updates
+`core/core.lock.json`; `vp run core:check` re-proves and verifies the emitted
+output. See [`core/README.md`](core/README.md) for boundaries and traps.
+
+### LemmaScript verification
+
+`lsc` 0.5.13 extracts top-level `function` declarations without `export`, but
+silently skips function expressions assigned to a property (`F.name = function`),
+which is how shipping `js/*.ts` files attach APIs. The exported `lemma/*.ts`
+facades mirror selected pure behavior, Dafny/Lean reason about those facades,
+and Vitest compares them with the shipping bundle. This is a formal boundary
+around the named policies, not a proof of the full DOM or command system.
 
 | Facade                   | Verified surface                                                         | Dafny VCs |
 | ------------------------ | ------------------------------------------------------------------------ | --------: |

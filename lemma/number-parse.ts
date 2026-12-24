@@ -9,8 +9,7 @@
  * SC.ReplaceUnquotedFormulaChar / SC.IsValidNamedRangeName /
  * SC.NormalizeNamedRangeName / SC.IsValidNormalizedCellCoord).
  *
- * Global-script shipping sources cannot be extracted by lsc (no exports);
- * this exported module is the verification surface for Dafny + Lean.
+ * Verification facade for Dafny + Lean (see lemma/a1.ts on lsc extraction).
  *
  * Design notes for LemmaScript:
  * - Prefer char-loop scanning over regex (Lean/Dafny-friendly), matching

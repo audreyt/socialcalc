@@ -2,8 +2,10 @@
  * LemmaScript facade: pure A1 column/coord algebra + rewrite overflow policy.
  * Non-shipping mirror of pure cores in js/formula-ref.ts.
  *
- * Global-script shipping sources cannot be extracted by lsc (no exports);
- * this exported module is the verification surface for Dafny + Lean.
+ * lsc 0.5.13 extracts top-level function declarations without export, but
+ * silently skips property-assigned function expressions (F.name = function)
+ * used by shipping js/*.ts; this module is the verification surface for
+ * Dafny + Lean.
  *
  * Design notes for LemmaScript:
  * - Prefer letter-table indexing over String.fromCharCode (Lean-friendly).

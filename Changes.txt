@@ -6,6 +6,27 @@ with the original 2007–2010 development log preserved verbatim at the bottom.
 
 
 ==============================================================================
+Unreleased
+==============================================================================
+
+Formula-reference Bend core
+- Moved the reference-rewriting decisions for `OffsetFormulaCoords`,
+  `AdjustFormulaCoords`, and `ReplaceFormulaCoords` into a proved Bend 2
+  kernel (`core/formula-ref/{kernel,LAWS,PROOF}.bend`), emitted as the
+  global script `js/formula-ref-kernel.generated.js` (`FormulaRefKernel`).
+- `js/formula-ref.ts` now hosts the kernel (tokenization, `ROW_LIMIT`
+  marshaling for Bend's `Nat` range, and printing) while keeping A1
+  coordinate algebra and `RewriteSheetNameInFormula` in TypeScript.
+- Added `scripts/core.mjs` (`vp run core:build` / `vp run core:check`),
+  `core/core.lock.json`, `types/formula-ref-kernel.d.ts`,
+  `test/core-generated.test.ts`, `scripts/install-bend.mjs`, and
+  `.github/workflows/bend.yml` (also wired into `.github/workflows/release.yml`).
+- Updated `build.ts` and `vite.config.ts` to bundle `js/*.generated.js`
+  uninstrumented and exclude it from coverage, source maps, lint, and
+  formatting.
+
+
+==============================================================================
 v3.2.0 — 2026-07-23
 ==============================================================================
 

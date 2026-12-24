@@ -4,8 +4,7 @@
  * workbook design (js/workbook.ts): sheet-name validation precedence,
  * visible/active-sheet invariants, and rename/delete result classification.
  *
- * Global-script shipping sources cannot be extracted by lsc (no exports);
- * this exported module is the verification surface for Dafny + Lean.
+ * Verification facade for Dafny + Lean (see lemma/a1.ts on lsc extraction).
  *
  * Design notes for LemmaScript (mirrors lemma/spill.ts precedent):
  * - Verified functions take only numbers/booleans and caller-precomputed

@@ -3,8 +3,7 @@
  * Non-shipping mirror of js/formula-parse.ts FormulaParseMut.{ClassifyArity,
  * ResolveScopeIndex, RecursionStatus, ShapesMatch, IsValidRectShape}.
  *
- * Global-script shipping sources cannot be extracted by lsc (no exports);
- * this exported module is the verification surface for Dafny + Lean.
+ * Verification facade for Dafny + Lean (see lemma/a1.ts on lsc extraction).
  *
  * Policy (fixed 2026-07-18, LAMBDA callable-lambda architecture):
  * 1. classifyArity — fixed-arity LAMBDA/named-lambda call-site argument
