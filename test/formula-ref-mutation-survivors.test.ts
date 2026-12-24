@@ -60,6 +60,28 @@ describe("ParseRange colon-at-position-zero (id=1094)", () => {
   });
 });
 
+describe("OffsetRectangle upper-bound guard with NaN extent", () => {
+  test("col1 > 702 and row1 > 65536 reject overflow even when width or height is NaN", async () => {
+    const SC = await loadSocialCalc();
+    // With width/height NaN, w < 1 and h < 1 are false and col2/row2 become NaN,
+    // so the second bounds gate (col2 > 702 || row2 > 65536) does not catch overflow.
+    expect(SC.OffsetRectangle(700, 1, 1, 1, 0, 5, 1, Number.NaN)).toEqual({
+      ok: false,
+      col1: 0,
+      row1: 0,
+      col2: 0,
+      row2: 0,
+    });
+    expect(SC.OffsetRectangle(1, 65530, 1, 1, 10, 0, Number.NaN, 1)).toEqual({
+      ok: false,
+      col1: 0,
+      row1: 0,
+      col2: 0,
+      row2: 0,
+    });
+  });
+});
+
 describe("quoteFormulaString re-emission via OffsetFormulaCoords (id=1111)", () => {
   test("a string literal whose payload starts with an apostrophe is still single-quote wrapped", async () => {
     const SC = await loadSocialCalc();
