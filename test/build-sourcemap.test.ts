@@ -159,4 +159,12 @@ sourcemapDescribe("SOCIALCALC_COVERAGE=1 vp build: dist/SocialCalc.js sourcemap"
   test("attributes a formatnumber2.ts function to its exact original line", () => {
     expectRoundTrip("SocialCalc.intFunc = function", "../js/formatnumber2.ts");
   });
+
+  test("attributes a formula-ref.ts function after the generated kernel to its exact original line", () => {
+    expectRoundTrip("FormulaRefRoot.RewriteSheetNameInFormula = function", "../js/formula-ref.ts");
+  });
+
+  test("attributes a workbook.ts function after the generated kernel to its exact original line", () => {
+    expectRoundTrip("WorkbookRoot.CreateWorkbookSave = function", "../js/workbook.ts");
+  });
 });

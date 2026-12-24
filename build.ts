@@ -14,7 +14,7 @@ import type { MinifyResult, Plugin } from "vite-plus";
 import { minify, transformWithOxc } from "vite-plus";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, unlinkSync } from "node:fs";
+import { existsSync, realpathSync, unlinkSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -478,6 +478,28 @@ export async function writeSocialCalcIstanbulBundle(): Promise<void> {
   }
   await mkdir(distDir, { recursive: true });
   await writeFile(bundleInstrumentedPath, assembled.instrumentedJs);
+}
+
+export function socialCalcV8CoveragePlugin(): Plugin {
+  return {
+    name: "socialcalc-v8-coverage",
+    apply: "serve",
+    configureServer(server) {
+      // @vitest/coverage-v8 calls ssr.transformRequest(dist/SocialCalc.js) to fetch
+      // source+map; Vite's SSR transform inserts semicolons after closing braces,
+      // shifting AST offsets against V8's raw vm.Script byte offsets. Returning null
+      // makes the provider read raw dist/SocialCalc.js and its sourceMappingURL.
+      const ssrEnv = server.environments.ssr;
+      const origTransform = ssrEnv.transformRequest.bind(ssrEnv);
+      const realBundlePath = existsSync(bundlePath) ? realpathSync(bundlePath) : bundlePath;
+      ssrEnv.transformRequest = (url, ...rest) => {
+        if (url === bundlePath || url === realBundlePath) {
+          return Promise.resolve(null);
+        }
+        return origTransform(url, ...rest);
+      };
+    },
+  };
 }
 
 export function socialCalcBuildPlugin(): Plugin {

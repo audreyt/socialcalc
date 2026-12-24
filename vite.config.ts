@@ -2,7 +2,7 @@ import { availableParallelism } from "node:os";
 
 import { defineConfig } from "vite-plus";
 
-import { socialCalcBuildInput, socialCalcBuildPlugin } from "./build";
+import { socialCalcBuildInput, socialCalcBuildPlugin, socialCalcV8CoveragePlugin } from "./build";
 import { thresholdContract } from "./coverage-thresholds.mjs";
 // The suite mixes CPU-heavy formula checks with VM startup and status waits.
 // A bounded 2.2x fork pool minimizes the measured tail without making
@@ -59,7 +59,9 @@ export default defineConfig({
       typeCheck: true,
     },
   },
-  plugins: [socialCalcBuildPlugin()],
+  plugins: v8Mode
+    ? [socialCalcBuildPlugin(), socialCalcV8CoveragePlugin()]
+    : [socialCalcBuildPlugin()],
   test: {
     maxWorkers: testMaxWorkers,
     coverage: istanbulMode
