@@ -42,7 +42,7 @@ Verified Bend 2 kernels compiled to JavaScript and bundled into SocialCalc.
 - The TypeScript host (`js/formula-ref.ts`), tokenization, `ROW_LIMIT`
   reconstruction, and printing.
 - Stack depth / tail recursion: a non-tail-recursive kernel can satisfy every
-  law and still overflow the JS call stack around 3,000 references (guarded by
+  law and still overflow the JS call stack around a few thousand references (guarded by
   the 50,000-reference test in
   `test/differential/reference-rewriting-generated.test.ts`).
 - Any behavior no law states.
@@ -55,7 +55,7 @@ when it does, run `vp run core:build`.
 ## Traps
 
 - **Tail recursion only.** Only tail calls become loops; non-tail recursion
-  overflows the JS stack around 2,000 tokens. Keep every loop reachable from
+  overflows the JS stack around a few thousand tokens. Keep every loop reachable from
   `adjust`, `offset`, and `replace` tail recursive.
 - **Independent specs.** Never measure the kernel with the kernel's own
   functions in `LAWS.bend`; define spec helpers from `Base` and data types.

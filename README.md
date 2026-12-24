@@ -523,13 +523,13 @@ Modes:
   for every module.
 
 Current registered baselines (exact-module measurements on 2026-07-13,
-2026-07-14, 2026-07-19, 2026-07-22, or 2026-07-23):
+2026-07-14, 2026-07-19, 2026-07-22, 2026-07-23, or 2026-12-24):
 
 | Module                            |   Score | Floor | Mutants |
 | --------------------------------- | ------: | ----: | ------: |
 | `socialcalcconstants.ts`          | 100.00% |   100 |     679 |
 | `formula-parse.ts`                |  97.80% |    97 |     636 |
-| `formula-ref.ts`                  |  97.22% |    97 |     467 |
+| `formula-ref.ts`                  |  95.14% |    95 |     514 |
 | `formula-operand.ts`              |  94.36% |    94 |     337 |
 | `formatnumber2.ts`                |  93.78% |    93 |   1,399 |
 | `pivot.ts`                        |  78.96% |    78 |   1,022 |
