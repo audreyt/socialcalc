@@ -207,9 +207,21 @@ describe("fixed cases beyond oracle 3.0.8", () => {
       "A1+C101+D100",
     );
     expect(candidate.OffsetFormulaCoords("A1+B2", 1, 1, { startCol: 2 })).toBe("B2+C3");
+    expect(candidate.OffsetFormulaCoords("Sheet1!A1+B1", 1, 1, {})).toBe("SHEET1!A1+C2");
+    expect(
+      candidate.OffsetFormulaCoords("A1+C1", 1, 0, {
+        startCol: -2,
+        endCol: 2,
+        startRow: 0,
+        endRow: 5,
+      }),
+    ).toBe("B1+C1");
+    expect(candidate.OffsetFormulaCoords("A1", 1, 0, { startCol: -2, endCol: -1 })).toBe("A1");
+    expect(candidate.AdjustFormulaCoords("A1+B2", 0, 1, -2, 1)).toBe("B2+C3");
+    expect(candidate.AdjustFormulaCoords("A1+B2", -1, -1, 1, 0)).toBe("#REF!+A2");
   });
 
-  test("rows at 2^48, 2^53, and 1e21 under insert, delete, and offset", async () => {
+  test("rows at 2^48, 2^53, and 1e21 under insert, delete, offset, and replace", async () => {
     const { candidate } = await loadPair();
     const r48 = "281474976710656";
     const r53 = "9007199254740992";
@@ -219,6 +231,18 @@ describe("fixed cases beyond oracle 3.0.8", () => {
     expect(candidate.AdjustFormulaCoords(`A${r48}`, 1, 0, 1, -1)).toBe("A281474976710655");
     expect(candidate.AdjustFormulaCoords(`A${r48}`, 1, 0, 281474976710656, -1)).toBe("#REF!");
     expect(candidate.OffsetFormulaCoords(`A${r48}`, 1, 5)).toBe("B281474976710661");
+    expect(candidate.OffsetFormulaCoords(`A1+B${r48}+C$${r48}`, 1, 5)).toBe(
+      "B6+C281474976710661+D$281474976710656",
+    );
+    expect(candidate.OffsetFormulaCoords("A10+B$10", 0, 281474976710655)).toBe(
+      "A281474976710665+B$10",
+    );
+    expect(candidate.AdjustFormulaCoords("A10+B5", 1, 0, 8, 281474976710655)).toBe(
+      "A281474976710665+B5",
+    );
+    expect(candidate.ReplaceFormulaCoords("$A$1+B2", { A1: `C${r48}` })).toBe(
+      "$C$281474976710656+B2",
+    );
 
     expect(candidate.AdjustFormulaCoords(`A${r53}`, 1, 0, 1, 2)).toBe("A9007199254740994");
     expect(candidate.AdjustFormulaCoords(`A${r53}`, 1, 0, 1, -1)).toBe("A9007199254740991");

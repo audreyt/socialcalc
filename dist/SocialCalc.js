@@ -29469,9 +29469,17 @@ More comments yet to come...
     };
   })();
 
-  // In-place TypeScript module: pure formula-reference rewrite + A1 coord algebra.
-  // Shipping source (not a parallel oracle). Concatenated after formula1.js so
-  // SocialCalc.Formula.ParseFormulaIntoTokens exists at call time.
+  // In-place TypeScript module: A1 coordinate algebra and host for the Bend
+  // formula-reference kernel. Concatenated after formula1.js (for
+  // SocialCalc.Formula.ParseFormulaIntoTokens) and formula-ref-kernel.generated.js
+  // (for FormulaRefKernel).
+  //
+  // OffsetFormulaCoords, AdjustFormulaCoords, and ReplaceFormulaCoords delegate
+  // all reference-rewriting decisions to FormulaRefKernel (compiled from
+  // core/formula-ref/kernel.bend and governed by core/formula-ref/LAWS.bend).
+  // This file owns tokenization, Nat-range marshaling for large rows and edit
+  // arguments, and printing the kernel's decisions back to formula text; A1
+  // coordinate algebra and RewriteSheetNameInFormula remain in TypeScript here.
   // Fully typechecked — no @ts-nocheck.
   // Ambient API surface remains in socialcalc-3.d.ts for consumers.
   //
@@ -29660,190 +29668,205 @@ More comments yet to come...
     }
     return '"' + escaped + '"';
   }
-  FormulaRefRoot.OffsetFormulaCoords = function (formula, coloffset, rowoffset, band) {
+  const ROW_LIMIT = 0x7fffffffffff;
+  const TOK_BANG = { $: 'Bang' };
+  const TOK_COLON = { $: 'Colon' };
+  const TOK_SIGN = { $: 'Sign' };
+  const TOK_OTHER = { $: 'Other' };
+  const KERNEL_NIL = { $: 'Nil' };
+  const KERNEL_NONE = { $: 'None' };
+  const KERNEL_SAME = { $: 'Same' };
+  function clampNat(n) {
+    if (!(n > 0)) return 0;
+    if (n > ROW_LIMIT) return ROW_LIMIT;
+    return Math.trunc(n);
+  }
+  function makeEdit(at, offset) {
+    if (offset > 0)
+      return {
+        $: 'Insert',
+        at: clampNat(at),
+        by: clampNat(offset),
+      };
+    if (offset < 0)
+      return {
+        $: 'Remove',
+        at: clampNat(at),
+        by: clampNat(-offset),
+      };
+    return KERNEL_SAME;
+  }
+  function makeShift(offset) {
+    if (offset < 0)
+      return {
+        $: 'Down',
+        by: clampNat(-offset),
+      };
+    return {
+      $: 'Up',
+      by: clampNat(offset),
+    };
+  }
+  function toKernelList(parseinfo, bigDelta, movedto) {
+    const tokentype = SocialCalc.Formula.TokenType;
+    const token_op = tokentype.op;
+    const token_coord = tokentype.coord;
+    let tokList = KERNEL_NIL;
+    let refList = KERNEL_NIL;
+    let origRows = null;
+    for (let i = parseinfo.length - 1; i >= 0; i--) {
+      const token = parseinfo[i];
+      const ttype = token.type;
+      const ttext = token.text;
+      let tok;
+      let to = KERNEL_NONE;
+      if (ttype === token_coord) {
+        const cr = FormulaRefRoot.coordToCr(ttext);
+        const origRow = cr.row;
+        const inRow = origRow > ROW_LIMIT ? ROW_LIMIT : origRow;
+        let trackRow;
+        if (movedto !== undefined) {
+          const moved = movedto[FormulaRefRoot.crToCoord(cr.col, origRow)];
+          if (moved) {
+            const target = FormulaRefRoot.coordToCr(moved);
+            const targetRow = target.row;
+            const inTargetRow = clampNat(targetRow);
+            if (targetRow !== inTargetRow) trackRow = targetRow;
+            to = {
+              $: 'Some',
+              value: {
+                $: 'Spot',
+                col: target.col,
+                row: inTargetRow,
+              },
+            };
+          }
+        } else if (origRow > ROW_LIMIT || bigDelta) {
+          trackRow = origRow;
+        }
+        if (trackRow !== undefined) {
+          if (origRows === null) origRows = {};
+          origRows[i] = trackRow;
+        }
+        tok = {
+          $: 'Cell',
+          acol: ttext.charCodeAt(0) === 36,
+          col: cr.col,
+          arow: ttext.indexOf('$', 1) !== -1,
+          row: inRow,
+        };
+      } else if (ttype === token_op) {
+        tok = ttext === '!' ? TOK_BANG : ttext === ':' ? TOK_COLON : TOK_SIGN;
+      } else {
+        tok = TOK_OTHER;
+      }
+      if (movedto !== undefined) {
+        refList = {
+          $: 'Con',
+          head: {
+            $: 'Ref',
+            tok,
+            to,
+          },
+          tail: refList,
+        };
+      } else {
+        tokList = {
+          $: 'Con',
+          head: tok,
+          tail: tokList,
+        };
+      }
+    }
+    return {
+      tokList,
+      refList,
+      origRows,
+    };
+  }
+  function printKernelResult(parseinfo, results, origRows, rowDelta) {
     const scf = SocialCalc.Formula;
     const tokentype = scf.TokenType;
     const token_op = tokentype.op;
     const token_string = tokentype.string;
-    const token_coord = tokentype.coord;
     const tokenOpExpansion = scf.TokenOpExpansion;
-    const parseinfo = scf.ParseFormulaIntoTokens(formula);
-    let updatedformula = '';
-    let sheetref = false;
-    for (let i = 0; i < parseinfo.length; i++) {
-      const ttype = parseinfo[i].type;
-      const ttext = parseinfo[i].text;
-      if (ttype === token_op) {
-        if (ttext === '!') {
-          sheetref = true;
-        } else if (ttext !== ':') {
-          sheetref = false;
-        }
-      }
-      if (ttype === token_coord) {
-        let newcr = '';
-        const cr = FormulaRefRoot.coordToCr(ttext);
-        const absCol = ttext.charAt(0) === '$';
-        const absRow = ttext.indexOf('$', 1) !== -1;
-        let shiftCol = !absCol;
-        let shiftRow = !absRow;
-        if (band && sheetref) {
-          shiftCol = false;
-          shiftRow = false;
-        } else if (band) {
-          if (
-            band.startCol != null &&
-            band.endCol != null &&
-            (cr.col < band.startCol || cr.col > band.endCol)
-          ) {
-            shiftCol = false;
-            shiftRow = false;
-          }
-          if (
-            band.startRow != null &&
-            band.endRow != null &&
-            (cr.row < band.startRow || cr.row > band.endRow)
-          ) {
-            shiftCol = false;
-            shiftRow = false;
+    const letters = FormulaRefRoot.letters;
+    let out = '';
+    let cur = results;
+    for (let i = 0; cur.$ === 'Con'; i++, cur = cur.tail) {
+      const item = cur.head;
+      const tok = item.$ === 'Some' ? item.value : item;
+      if (tok.$ === 'Cell') {
+        let outRow = tok.row;
+        if (origRows !== null) {
+          const origRow = origRows[i];
+          if (origRow !== undefined) {
+            const inRow = clampNat(origRow);
+            outRow = tok.row === inRow ? origRow : origRow + rowDelta;
           }
         }
-        if (shiftCol) {
-          cr.col += coloffset;
-        }
-        if (absCol) {
-          newcr += '$';
-        }
-        newcr += FormulaRefRoot.rcColname(cr.col);
-        if (absRow) {
-          newcr += '$';
-        }
-        if (shiftRow) {
-          cr.row += rowoffset;
-        }
-        newcr += cr.row;
-        if (cr.row < 1 || cr.col < 1 || cr.col > 702) {
-          newcr = '#REF!';
-        }
-        updatedformula += newcr;
-      } else if (ttype === token_string) {
-        updatedformula += quoteFormulaString(ttext);
-      } else if (ttype === token_op) {
-        updatedformula += tokenOpExpansion[ttext] || ttext;
+        if (tok.acol) out += '$';
+        out += letters[tok.col - 1] || FormulaRefRoot.rcColname(tok.col);
+        if (tok.arow) out += '$';
+        out += outRow;
+      } else if (tok.$ === 'Dead') {
+        out += '#REF!';
       } else {
-        updatedformula += ttext;
+        const orig = parseinfo[i];
+        const ttype = orig.type;
+        const ttext = orig.text;
+        if (ttype === token_string) {
+          out += quoteFormulaString(ttext);
+        } else if (ttype === token_op) {
+          out += tokenOpExpansion[ttext] || ttext;
+        } else {
+          out += ttext;
+        }
       }
     }
-    return updatedformula;
+    return out;
+  }
+  FormulaRefRoot.OffsetFormulaCoords = function (formula, coloffset, rowoffset, band) {
+    const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
+    const { tokList, origRows } = toKernelList(parseinfo, Math.abs(rowoffset) > ROW_LIMIT);
+    let kBand = KERNEL_NONE;
+    if (band) {
+      const hasCol = band.startCol != null && band.endCol != null;
+      const hasRow = band.startRow != null && band.endRow != null;
+      kBand = {
+        $: 'Some',
+        value: {
+          $: 'Band',
+          left: hasCol ? clampNat(band.startCol) : 0,
+          right: hasCol ? clampNat(band.endCol) : ROW_LIMIT,
+          top: hasRow ? clampNat(band.startRow) : 0,
+          bottom: hasRow ? clampNat(band.endRow) : ROW_LIMIT,
+        },
+      };
+    }
+    const result = FormulaRefKernel.offset(
+      tokList,
+      makeShift(coloffset),
+      makeShift(rowoffset),
+      kBand,
+    );
+    return printKernelResult(parseinfo, result, origRows, rowoffset);
   };
   FormulaRefRoot.AdjustFormulaCoords = function (formula, col, coloffset, row, rowoffset) {
-    const scf = SocialCalc.Formula;
-    const tokentype = scf.TokenType;
-    const token_op = tokentype.op;
-    const token_string = tokentype.string;
-    const token_coord = tokentype.coord;
-    const tokenOpExpansion = scf.TokenOpExpansion;
-    const parseinfo = scf.ParseFormulaIntoTokens(formula);
-    let updatedformula = '';
-    let sheetref = false;
-    for (let i = 0; i < parseinfo.length; i++) {
-      let ttype = parseinfo[i].type;
-      let ttext = parseinfo[i].text;
-      if (ttype === token_op) {
-        if (ttext === '!') {
-          sheetref = true;
-        } else if (ttext !== ':') {
-          sheetref = false;
-        }
-        ttext = tokenOpExpansion[ttext] || ttext;
-      }
-      if (ttype === token_coord) {
-        const cr = FormulaRefRoot.coordToCr(ttext);
-        if (
-          (coloffset < 0 && cr.col >= col && cr.col < col - coloffset) ||
-          (rowoffset < 0 && cr.row >= row && cr.row < row - rowoffset)
-        ) {
-          if (!sheetref) {
-            cr.col = 0;
-            cr.row = 0;
-          }
-        }
-        if (!sheetref) {
-          if (cr.col >= col) {
-            cr.col += coloffset;
-          }
-          if (cr.row >= row) {
-            cr.row += rowoffset;
-          }
-        }
-        let newcr;
-        if (ttext.charAt(0) === '$') {
-          newcr = '$' + FormulaRefRoot.rcColname(cr.col);
-        } else {
-          newcr = FormulaRefRoot.rcColname(cr.col);
-        }
-        if (ttext.indexOf('$', 1) !== -1) {
-          newcr += '$' + cr.row;
-        } else {
-          newcr += cr.row;
-        }
-        if (cr.row < 1 || cr.col < 1 || cr.col > 702) {
-          newcr = '#REF!';
-        }
-        ttext = newcr;
-      } else if (ttype === token_string) {
-        ttext = quoteFormulaString(ttext);
-      }
-      updatedformula += ttext;
-    }
-    return updatedformula;
+    const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
+    const { tokList, origRows } = toKernelList(parseinfo, Math.abs(rowoffset) > ROW_LIMIT);
+    const result = FormulaRefKernel.adjust(
+      tokList,
+      makeEdit(col, coloffset),
+      makeEdit(row, rowoffset),
+    );
+    return printKernelResult(parseinfo, result, origRows, rowoffset);
   };
   FormulaRefRoot.ReplaceFormulaCoords = function (formula, movedto) {
-    const scf = SocialCalc.Formula;
-    const tokentype = scf.TokenType;
-    const token_op = tokentype.op;
-    const token_string = tokentype.string;
-    const token_coord = tokentype.coord;
-    const tokenOpExpansion = scf.TokenOpExpansion;
-    const parseinfo = scf.ParseFormulaIntoTokens(formula);
-    let updatedformula = '';
-    let sheetref = false;
-    for (let i = 0; i < parseinfo.length; i++) {
-      let ttype = parseinfo[i].type;
-      let ttext = parseinfo[i].text;
-      if (ttype === token_op) {
-        if (ttext === '!') {
-          sheetref = true;
-        } else if (ttext !== ':') {
-          sheetref = false;
-        }
-        ttext = tokenOpExpansion[ttext] || ttext;
-      }
-      if (ttype === token_coord) {
-        const cr0 = FormulaRefRoot.coordToCr(ttext);
-        const coord = FormulaRefRoot.crToCoord(cr0.col, cr0.row);
-        const moved = movedto[coord];
-        if (moved && !sheetref) {
-          const cr = FormulaRefRoot.coordToCr(moved);
-          let newcr;
-          if (ttext.charAt(0) === '$') {
-            newcr = '$' + FormulaRefRoot.rcColname(cr.col);
-          } else {
-            newcr = FormulaRefRoot.rcColname(cr.col);
-          }
-          if (ttext.indexOf('$', 1) !== -1) {
-            newcr += '$' + cr.row;
-          } else {
-            newcr += cr.row;
-          }
-          ttext = newcr;
-        }
-      } else if (ttype === token_string) {
-        ttext = quoteFormulaString(ttext);
-      }
-      updatedformula += ttext;
-    }
-    return updatedformula;
+    const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
+    const { refList, origRows } = toKernelList(parseinfo, false, movedto);
+    const result = FormulaRefKernel.replace(refList);
+    return printKernelResult(parseinfo, result, origRows, 0);
   };
   function isBareIdentifierSheetName(name) {
     return (

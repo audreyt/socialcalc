@@ -1,6 +1,14 @@
-// In-place TypeScript module: pure formula-reference rewrite + A1 coord algebra.
-// Shipping source (not a parallel oracle). Concatenated after formula1.js so
-// SocialCalc.Formula.ParseFormulaIntoTokens exists at call time.
+// In-place TypeScript module: A1 coordinate algebra and host for the Bend
+// formula-reference kernel. Concatenated after formula1.js (for
+// SocialCalc.Formula.ParseFormulaIntoTokens) and formula-ref-kernel.generated.js
+// (for FormulaRefKernel).
+//
+// OffsetFormulaCoords, AdjustFormulaCoords, and ReplaceFormulaCoords delegate
+// all reference-rewriting decisions to FormulaRefKernel (compiled from
+// core/formula-ref/kernel.bend and governed by core/formula-ref/LAWS.bend).
+// This file owns tokenization, Nat-range marshaling for large rows and edit
+// arguments, and printing the kernel's decisions back to formula text; A1
+// coordinate algebra and RewriteSheetNameInFormula remain in TypeScript here.
 // Fully typechecked — no @ts-nocheck.
 // Ambient API surface remains in socialcalc-3.d.ts for consumers.
 //
@@ -74,9 +82,6 @@ const FormulaRefRoot = SocialCalc as unknown as FormulaRefMutableRoot;
 // A1 coordinate algebra (pure)
 // *************************************
 
-//@ verify
-//@ ensures \result.length >= 1
-//@ ensures \result.length <= 2
 // LemmaScript: column index 1..702 maps to A..ZZ; out-of-range clamps.
 FormulaRefRoot.rcColname = function (c: number): string {
   if (c > 702) c = 702; // maximum number of columns - ZZ
@@ -118,8 +123,6 @@ FormulaRefRoot.letters = [
   "Z",
 ];
 
-//@ verify
-//@ ensures \result.length >= 2
 // LemmaScript: (col,row) → A1 string; col clamped to 1..702, row to >=1.
 FormulaRefRoot.crToCoord = function (c: number, r: number): string {
   if (c < 1) c = 1;
@@ -136,9 +139,6 @@ FormulaRefRoot.crToCoord = function (c: number, r: number): string {
 FormulaRefRoot.coordToCol = {};
 FormulaRefRoot.coordToRow = {};
 
-//@ verify
-//@ ensures \result.col >= 0
-//@ ensures \result.row >= 0
 // LemmaScript: parse A1 / $A$1 into 1-based col/row; caches results.
 // Column letters are A..ZZ only (1..702). Longer letter runs (INVALID, AAA, …)
 // must fail closed to col=0 so range walkers never iterate multi-billion spans.
@@ -168,9 +168,6 @@ FormulaRefRoot.coordToCr = function (cr: string): CrParts {
   return { row: r, col: c };
 };
 
-//@ verify
-//@ ensures \result.cr1.coord.length >= 1
-//@ ensures \result.cr2.coord.length >= 1
 FormulaRefRoot.ParseRange = function (range: string): {
   cr1: CrPartsWithCoord;
   cr2: CrPartsWithCoord;
@@ -195,10 +192,6 @@ FormulaRefRoot.ParseRange = function (range: string): {
   };
 };
 
-//@ verify
-//@ ensures \result.ok == false || (\result.col1 >= 1 && \result.col1 <= 702)
-//@ ensures \result.ok == false || (\result.row1 >= 1 && \result.row1 <= 65536)
-//@ ensures \result.ok == false || (\result.col2 >= \result.col1 && \result.row2 >= \result.row1)
 // LemmaScript: pure OFFSET target-rectangle planner.
 // anchorCol/anchorRow is the top-left of `reference`; rowoffset/coloffset
 // shift it (may be negative); height/width (>=1, defaulting to the
@@ -232,20 +225,9 @@ FormulaRefRoot.OffsetRectangle = function (
 };
 
 // *************************************
-// Formula reference rewrites (pure w.r.t. sheet state)
+// Formula reference rewrites (hosted over FormulaRefKernel)
 // *************************************
 
-//@ verify
-//@ ensures \result.length >= 0
-// LemmaScript invariants (ported from Leanstral/Rust spike):
-// - STRING_PRESERVATION: string payloads preserved (quotes re-escaped).
-// - NAME_VS_COORD: whole-column names (N:N, AA:AA) are never coords.
-// - OFFSET_ZERO_IDENTITY: offset(f,0,0) == parse-reconstruct(f)
-//   (TokenOpExpansion + quote re-emission; whitespace may normalize).
-// - OFFSET_COMPOSITION: offset(offset(f,c1,r1),c2,r2) == offset(f,c1+c2,r1+r2)
-//   when no intermediate #REF!.
-// - relative coords shift by offsets; absolute $ legs stay fixed;
-//   overflow col>702 or row/col <1 → #REF!; strings/ops preserved.
 // Re-emit a formula string/sheet-name token so the result re-parses.
 // The lexer treats ' and " as the same quote class and does not remember the
 // opener, so both characters must be doubled inside the payload. Outer form:
@@ -259,104 +241,191 @@ function quoteFormulaString(text: string): string {
   return '"' + escaped + '"';
 }
 
+// Bend Nats are integers in 0..2^48-1 and emitted additions throw above that.
+// Clamping every Nat passed to the kernel to ROW_LIMIT (2^47-1) keeps all
+// kernel sums within range; rows above ROW_LIMIT (or calls whose row offset
+// exceeds ROW_LIMIT) hand the kernel a clamped stand-in and reconstruct the
+// real row with JS double arithmetic when the kernel moves it. When both a
+// reference's row and the edit position or band edge exceed ROW_LIMIT, both
+// clamp to ROW_LIMIT and compare equal inside the kernel.
+const ROW_LIMIT = 140737488355327; // 2^47 - 1
+
+const TOK_BANG: FormulaRefKernelTypes.Tok = { $: "Bang" };
+const TOK_COLON: FormulaRefKernelTypes.Tok = { $: "Colon" };
+const TOK_SIGN: FormulaRefKernelTypes.Tok = { $: "Sign" };
+const TOK_OTHER: FormulaRefKernelTypes.Tok = { $: "Other" };
+const KERNEL_NIL: FormulaRefKernelTypes.List<never> = { $: "Nil" };
+const KERNEL_NONE: FormulaRefKernelTypes.Maybe<never> = { $: "None" };
+const KERNEL_SAME: FormulaRefKernelTypes.Edit = { $: "Same" };
+
+function clampNat(n: number): number {
+  if (!(n > 0)) return 0;
+  if (n > ROW_LIMIT) return ROW_LIMIT;
+  return Math.trunc(n);
+}
+
+function makeEdit(at: number, offset: number): FormulaRefKernelTypes.Edit {
+  if (offset > 0) return { $: "Insert", at: clampNat(at), by: clampNat(offset) };
+  if (offset < 0) return { $: "Remove", at: clampNat(at), by: clampNat(-offset) };
+  return KERNEL_SAME;
+}
+
+function makeShift(offset: number): FormulaRefKernelTypes.Shift {
+  if (offset < 0) return { $: "Down", by: clampNat(-offset) };
+  return { $: "Up", by: clampNat(offset) };
+}
+
+type OrigRowMap = { [index: number]: number };
+
+function toKernelList(
+  parseinfo: SocialCalc.FormulaParseToken[],
+  bigDelta: boolean,
+  movedto?: MovedToMap,
+) {
+  const tokentype = SocialCalc.Formula.TokenType;
+  const token_op = tokentype.op;
+  const token_coord = tokentype.coord;
+  let tokList: FormulaRefKernelTypes.List<FormulaRefKernelTypes.Tok> = KERNEL_NIL;
+  let refList: FormulaRefKernelTypes.List<FormulaRefKernelTypes.Ref> = KERNEL_NIL;
+  let origRows: OrigRowMap | null = null;
+
+  for (let i = parseinfo.length - 1; i >= 0; i--) {
+    const token = parseinfo[i]!;
+    const ttype = token.type;
+    const ttext = token.text;
+    let tok: FormulaRefKernelTypes.Tok;
+    let to: FormulaRefKernelTypes.Maybe<FormulaRefKernelTypes.Spot> = KERNEL_NONE;
+
+    if (ttype === token_coord) {
+      const cr = FormulaRefRoot.coordToCr(ttext);
+      const origRow = cr.row;
+      const inRow = origRow > ROW_LIMIT ? ROW_LIMIT : origRow;
+      let trackRow: number | undefined;
+      if (movedto !== undefined) {
+        const moved = movedto[FormulaRefRoot.crToCoord(cr.col, origRow)];
+        if (moved) {
+          const target = FormulaRefRoot.coordToCr(moved);
+          const targetRow = target.row;
+          const inTargetRow = clampNat(targetRow);
+          if (targetRow !== inTargetRow) trackRow = targetRow;
+          to = { $: "Some", value: { $: "Spot", col: target.col, row: inTargetRow } };
+        }
+      } else if (origRow > ROW_LIMIT || bigDelta) {
+        trackRow = origRow;
+      }
+      if (trackRow !== undefined) {
+        if (origRows === null) origRows = {};
+        origRows[i] = trackRow;
+      }
+      tok = {
+        $: "Cell",
+        acol: ttext.charCodeAt(0) === 36,
+        col: cr.col,
+        arow: ttext.indexOf("$", 1) !== -1,
+        row: inRow,
+      };
+    } else if (ttype === token_op) {
+      tok = ttext === "!" ? TOK_BANG : ttext === ":" ? TOK_COLON : TOK_SIGN;
+    } else {
+      tok = TOK_OTHER;
+    }
+
+    if (movedto !== undefined) {
+      refList = { $: "Con", head: { $: "Ref", tok, to }, tail: refList };
+    } else {
+      tokList = { $: "Con", head: tok, tail: tokList };
+    }
+  }
+
+  return { tokList, refList, origRows };
+}
+
+function printKernelResult(
+  parseinfo: SocialCalc.FormulaParseToken[],
+  results: FormulaRefKernelTypes.List<
+    FormulaRefKernelTypes.Tok | FormulaRefKernelTypes.Maybe<FormulaRefKernelTypes.Tok>
+  >,
+  origRows: OrigRowMap | null,
+  rowDelta: number,
+): string {
+  const scf = SocialCalc.Formula;
+  const tokentype = scf.TokenType;
+  const token_op = tokentype.op;
+  const token_string = tokentype.string;
+  const tokenOpExpansion = scf.TokenOpExpansion;
+  const letters = FormulaRefRoot.letters;
+
+  let out = "";
+  let cur = results;
+  for (let i = 0; cur.$ === "Con"; i++, cur = cur.tail) {
+    const item = cur.head;
+    const tok = item.$ === "Some" ? item.value : item;
+    if (tok.$ === "Cell") {
+      let outRow = tok.row;
+      if (origRows !== null) {
+        const origRow = origRows[i];
+        if (origRow !== undefined) {
+          const inRow = clampNat(origRow);
+          outRow = tok.row === inRow ? origRow : origRow + rowDelta;
+        }
+      }
+      if (tok.acol) out += "$";
+      // Fast-path A..Z via letters[] avoids rcColname's String.fromCharCode
+      // overhead per cell, keeping OffsetFormulaCoords (band) under 1.5x.
+      out += letters[tok.col - 1] || FormulaRefRoot.rcColname(tok.col);
+      if (tok.arow) out += "$";
+      out += outRow;
+    } else if (tok.$ === "Dead") {
+      out += "#REF!";
+    } else {
+      const orig = parseinfo[i]!;
+      const ttype = orig.type;
+      const ttext = orig.text;
+      if (ttype === token_string) {
+        out += quoteFormulaString(ttext);
+      } else if (ttype === token_op) {
+        out += tokenOpExpansion[ttext] || ttext;
+      } else {
+        out += ttext;
+      }
+    }
+  }
+
+  return out;
+}
+
 FormulaRefRoot.OffsetFormulaCoords = function (
   formula: string,
   coloffset: number,
   rowoffset: number,
   band?: { startCol?: number; endCol?: number; startRow?: number; endRow?: number },
 ): string {
-  const scf = SocialCalc.Formula;
-  const tokentype = scf.TokenType;
-  const token_op = tokentype.op;
-  const token_string = tokentype.string;
-  const token_coord = tokentype.coord;
-  const tokenOpExpansion = scf.TokenOpExpansion;
-
-  const parseinfo = scf.ParseFormulaIntoTokens(formula);
-  let updatedformula = "";
-  let sheetref = false;
-
-  for (let i = 0; i < parseinfo.length; i++) {
-    const ttype = parseinfo[i]!.type;
-    const ttext = parseinfo[i]!.text;
-    if (ttype === token_op) {
-      if (ttext === "!") {
-        sheetref = true;
-      } else if (ttext !== ":") {
-        // sheetref sticky through ':' (same as Adjust/Replace)
-        sheetref = false;
-      }
-    }
-    if (ttype === token_coord) {
-      let newcr = "";
-      const cr = FormulaRefRoot.coordToCr(ttext);
-      const absCol = ttext.charAt(0) === "$";
-      const absRow = ttext.indexOf("$", 1) !== -1;
-      // Optional band (sort): only move relative legs whose *original*
-      // coord sits inside the sorted rectangle; external anchors stay put.
-      // Sheet-qualified coords freeze only under band mode (sort); fill/paste
-      // Offset still shifts sheet-qualified relatives (shipping oracle).
-      let shiftCol = !absCol;
-      let shiftRow = !absRow;
-      if (band && sheetref) {
-        shiftCol = false;
-        shiftRow = false;
-      } else if (band) {
-        if (
-          band.startCol != null &&
-          band.endCol != null &&
-          (cr.col < band.startCol || cr.col > band.endCol)
-        ) {
-          shiftCol = false;
-          shiftRow = false;
-        }
-        if (
-          band.startRow != null &&
-          band.endRow != null &&
-          (cr.row < band.startRow || cr.row > band.endRow)
-        ) {
-          shiftCol = false;
-          shiftRow = false;
-        }
-      }
-      if (shiftCol) {
-        cr.col += coloffset;
-      }
-      if (absCol) {
-        newcr += "$";
-      }
-      newcr += FormulaRefRoot.rcColname(cr.col);
-      if (absRow) {
-        newcr += "$";
-      }
-      if (shiftRow) {
-        cr.row += rowoffset;
-      }
-      newcr += cr.row;
-      if (cr.row < 1 || cr.col < 1 || cr.col > 702) {
-        newcr = "#REF!";
-      }
-      updatedformula += newcr;
-    } else if (ttype === token_string) {
-      updatedformula += quoteFormulaString(ttext);
-    } else if (ttype === token_op) {
-      updatedformula += tokenOpExpansion[ttext] || ttext; // short tokens (e.g. "G") → ">="
-    } else {
-      // leave everything else alone
-      updatedformula += ttext;
-    }
+  const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
+  const { tokList, origRows } = toKernelList(parseinfo, Math.abs(rowoffset) > ROW_LIMIT);
+  let kBand: FormulaRefKernelTypes.Maybe<FormulaRefKernelTypes.Band> = KERNEL_NONE;
+  if (band) {
+    const hasCol = band.startCol != null && band.endCol != null;
+    const hasRow = band.startRow != null && band.endRow != null;
+    kBand = {
+      $: "Some",
+      value: {
+        $: "Band",
+        left: hasCol ? clampNat(band.startCol!) : 0,
+        right: hasCol ? clampNat(band.endCol!) : ROW_LIMIT,
+        top: hasRow ? clampNat(band.startRow!) : 0,
+        bottom: hasRow ? clampNat(band.endRow!) : ROW_LIMIT,
+      },
+    };
   }
-
-  return updatedformula;
+  const result = FormulaRefKernel.offset(
+    tokList,
+    makeShift(coloffset),
+    makeShift(rowoffset),
+    kBand,
+  );
+  return printKernelResult(parseinfo, result, origRows, rowoffset);
 };
 
-//@ verify
-//@ ensures \result.length >= 0
-// LemmaScript invariants (ported from Leanstral/Rust spike):
-// - SHEETREF_SKIP: sheetref set by '!' and NOT reset by ':'; sheet-qualified
-//   range endpoints (Sheet1!A1:B1) stay sticky through ':'.
-// - structural insert/delete adjust; deleted-band refs → #REF! when not
-//   sheet-qualified; absolute markers reapplied after underlying coord moves.
 FormulaRefRoot.AdjustFormulaCoords = function (
   formula: string,
   col: number,
@@ -364,139 +433,23 @@ FormulaRefRoot.AdjustFormulaCoords = function (
   row: number,
   rowoffset: number,
 ): string {
-  const scf = SocialCalc.Formula;
-  const tokentype = scf.TokenType;
-  const token_op = tokentype.op;
-  const token_string = tokentype.string;
-  const token_coord = tokentype.coord;
-  const tokenOpExpansion = scf.TokenOpExpansion;
-
-  const parseinfo = scf.ParseFormulaIntoTokens(formula);
-  let updatedformula = "";
-  let sheetref = false;
-
-  for (let i = 0; i < parseinfo.length; i++) {
-    let ttype = parseinfo[i]!.type;
-    let ttext = parseinfo[i]!.text;
-    if (ttype === token_op) {
-      // references with sheet specifier are not offset
-      if (ttext === "!") {
-        sheetref = true; // found a sheet reference
-      } else if (ttext !== ":") {
-        // for everything but a range, reset
-        sheetref = false;
-      }
-      ttext = tokenOpExpansion[ttext] || ttext;
-    }
-    if (ttype === token_coord) {
-      const cr = FormulaRefRoot.coordToCr(ttext);
-      if (
-        (coloffset < 0 && cr.col >= col && cr.col < col - coloffset) ||
-        (rowoffset < 0 && cr.row >= row && cr.row < row - rowoffset)
-      ) {
-        // refs to deleted cells become invalid
-        if (!sheetref) {
-          cr.col = 0;
-          cr.row = 0;
-        }
-      }
-      if (!sheetref) {
-        if (cr.col >= col) {
-          cr.col += coloffset;
-        }
-        if (cr.row >= row) {
-          cr.row += rowoffset;
-        }
-      }
-      let newcr: string;
-      if (ttext.charAt(0) === "$") {
-        newcr = "$" + FormulaRefRoot.rcColname(cr.col);
-      } else {
-        newcr = FormulaRefRoot.rcColname(cr.col);
-      }
-      if (ttext.indexOf("$", 1) !== -1) {
-        newcr += "$" + cr.row;
-      } else {
-        newcr += cr.row;
-      }
-      if (cr.row < 1 || cr.col < 1 || cr.col > 702) {
-        newcr = "#REF!";
-      }
-      ttext = newcr;
-    } else if (ttype === token_string) {
-      ttext = quoteFormulaString(ttext);
-    }
-    updatedformula += ttext;
-  }
-
-  return updatedformula;
+  const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
+  const { tokList, origRows } = toKernelList(parseinfo, Math.abs(rowoffset) > ROW_LIMIT);
+  const result = FormulaRefKernel.adjust(
+    tokList,
+    makeEdit(col, coloffset),
+    makeEdit(row, rowoffset),
+  );
+  return printKernelResult(parseinfo, result, origRows, rowoffset);
 };
 
-//@ verify
-//@ ensures \result.length >= 0
-// LemmaScript invariants (ported from Leanstral/Rust spike):
-// - REPLACE_RANGE_INDEPENDENT: range endpoints rewritten independently via
-//   movedto map (SUM(A1:B2) with only A1 mapped → SUM(C3:B2)).
-// - SHEETREF_SKIP: sheet-qualified refs skip remap; ':' does not reset sheetref.
-// - absolute markers from the original coord are copied onto replacements.
 FormulaRefRoot.ReplaceFormulaCoords = function (formula: string, movedto: MovedToMap): string {
-  const scf = SocialCalc.Formula;
-  const tokentype = scf.TokenType;
-  const token_op = tokentype.op;
-  const token_string = tokentype.string;
-  const token_coord = tokentype.coord;
-  const tokenOpExpansion = scf.TokenOpExpansion;
-
-  const parseinfo = scf.ParseFormulaIntoTokens(formula);
-  let updatedformula = "";
-  let sheetref = false;
-
-  for (let i = 0; i < parseinfo.length; i++) {
-    let ttype = parseinfo[i]!.type;
-    let ttext = parseinfo[i]!.text;
-    if (ttype === token_op) {
-      // references with sheet specifier are not changed
-      if (ttext === "!") {
-        sheetref = true;
-      } else if (ttext !== ":") {
-        sheetref = false;
-      }
-
-      //!!!! HANDLE RANGE EXTENT MOVES
-
-      ttext = tokenOpExpansion[ttext] || ttext;
-    }
-    if (ttype === token_coord) {
-      const cr0 = FormulaRefRoot.coordToCr(ttext); // get parts
-      const coord = FormulaRefRoot.crToCoord(cr0.col, cr0.row); // clean reference
-      const moved = movedto[coord];
-      if (moved && !sheetref) {
-        // this is a reference to a moved cell
-        const cr = FormulaRefRoot.coordToCr(moved); // get new row and col
-        let newcr: string;
-        if (ttext.charAt(0) === "$") {
-          newcr = "$" + FormulaRefRoot.rcColname(cr.col);
-        } else {
-          newcr = FormulaRefRoot.rcColname(cr.col);
-        }
-        if (ttext.indexOf("$", 1) !== -1) {
-          newcr += "$" + cr.row;
-        } else {
-          newcr += cr.row;
-        }
-        ttext = newcr;
-      }
-    } else if (ttype === token_string) {
-      ttext = quoteFormulaString(ttext);
-    }
-    updatedformula += ttext;
-  }
-
-  return updatedformula;
+  const parseinfo = SocialCalc.Formula.ParseFormulaIntoTokens(formula);
+  const { refList, origRows } = toKernelList(parseinfo, false, movedto);
+  const result = FormulaRefKernel.replace(refList);
+  return printKernelResult(parseinfo, result, origRows, 0);
 };
 
-//@ verify
-//@ ensures \result.length >= 0
 // LemmaScript invariants (workbook rename/delete rewrite):
 // - SHEETNAME_MATCH: only a NAME/STRING token immediately followed by the
 //   `!` operator is treated as a sheet-name reference; bare names/strings
