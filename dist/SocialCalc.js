@@ -28849,6 +28849,7 @@ More comments yet to come...
 
   // Generated from core/formula-ref/kernel.bend (proved by LAWS.bend and PROOF.bend) — do not edit.
   // Regenerate with: node scripts/core.mjs build
+  // Runtime helpers emitted by Bend 2.0.41 (https://github.com/bendlang/bend): Copyright 2026 HigherOrderCO, Apache-2.0 (see LICENSE.txt and LEGAL.txt).
   /** @type {FormulaRefKernelApi} */
   const FormulaRefKernel = (function () {
     'use strict';

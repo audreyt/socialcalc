@@ -606,3 +606,10 @@ The aggregate package license is
 ### Mozilla Public License 2.0
 
 - `images/sc_*.png`
+
+### Apache License 2.0
+
+- `js/formula-ref-kernel.generated.js` (runtime helper functions emitted by
+  [Bend](https://github.com/bendlang/bend) 2.0.41, bundled into
+  `dist/SocialCalc.js` and `dist/SocialCalc.min.js`; Copyright 2026
+  HigherOrderCO; see `LICENSE.txt` and `LEGAL.txt`)

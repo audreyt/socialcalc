@@ -77,7 +77,7 @@ describe("Bend-generated cores", () => {
       ['const x = 1;export default { "a": () => x };\n', "a", 1],
       ['function f() { return 2; }\nexport default { "f": f };\n', "f", 2],
     ] as const) {
-      const wrapped = wrapEmittedModule("formula-ref", src);
+      const wrapped = wrapEmittedModule("formula-ref", src, "bend 2.0.41");
       const out = vm.runInNewContext(`${wrapped}\nFormulaRefKernel;`) as Record<
         string,
         () => number
@@ -93,7 +93,7 @@ describe("Bend-generated cores", () => {
       ["export const y = 1;\nexport default {};\n", /unexpected ES module/],
       ['import "x";\nexport default {};\n', /unexpected ES module/],
     ] as const) {
-      expect(() => wrapEmittedModule("formula-ref", bad)).toThrow(pattern);
+      expect(() => wrapEmittedModule("formula-ref", bad, "bend 2.0.41")).toThrow(pattern);
     }
   });
 });

@@ -65,9 +65,14 @@ export function coreFiles(name) {
  * for SocialCalc's concatenated UMD factory.
  * @param {string} name
  * @param {string} moduleSource
+ * @param {string} compilerVersion
  * @returns {string}
  */
-export function wrapEmittedModule(name, moduleSource) {
+export function wrapEmittedModule(name, moduleSource, compilerVersion) {
+  const version = compilerVersion.trim();
+  if (!version) {
+    throw new Error(`core/${name}: compilerVersion is required`);
+  }
   const normalized = moduleSource.replace(/\r\n/g, "\n");
   const defaultMatches = [...normalized.matchAll(/(?:^|[;\n])[ \t]*export[ \t]+default\b/g)];
   if (defaultMatches.length !== 1) {
@@ -91,12 +96,14 @@ export function wrapEmittedModule(name, moduleSource) {
   }
 
   const constName = kernelConstName(name);
+  const versionText = `Bend ${version.replace(/^bend\s+/i, "")}`;
   const sep = match[1] === ";" ? ";\n" : match[1];
   const body = `${normalized.slice(0, match.index)}${sep}return ${exportedObject};`.trimEnd();
 
   return [
     `// Generated from core/${name}/kernel.bend (proved by LAWS.bend and PROOF.bend) — do not edit.`,
     `// Regenerate with: node scripts/core.mjs build`,
+    `// Runtime helpers emitted by ${versionText} (https://github.com/bendlang/bend): Copyright 2026 HigherOrderCO, Apache-2.0 (see LICENSE.txt and LEGAL.txt).`,
     `/** @type {${constName}Api} */`,
     `const ${constName} = (function () {`,
     `"use strict";`,
@@ -118,26 +125,27 @@ function prove(name) {
   }
 }
 
-function emitWrapped(name, scratchDir) {
+function emitWrapped(name, scratchDir, compilerVersion) {
   const rawPath = join(scratchDir, `${name}.mjs`);
   run("bend", ["kernel.bend", "-o", rawPath], { cwd: join(root, "core", name) });
   const raw = readFileSync(rawPath, "utf8");
-  return wrapEmittedModule(name, raw);
+  return wrapEmittedModule(name, raw, compilerVersion);
 }
 
 const bendVersion = () => run("bend", ["version"]).trim();
 
 function build() {
+  const version = bendVersion();
   const scratch = mkdtempSync(join(tmpdir(), "socialcalc-core-"));
   try {
     for (const name of cores()) {
       prove(name);
-      const wrapped = emitWrapped(name, scratch);
+      const wrapped = emitWrapped(name, scratch, version);
       writeFileSync(join(root, outputPath(name)), wrapped);
       console.log(`PROVED ${name}`);
     }
     const files = Object.assign({}, ...cores().map(coreFiles));
-    writeFileSync(lockPath, `${JSON.stringify({ bend: bendVersion(), files }, null, 2)}\n`);
+    writeFileSync(lockPath, `${JSON.stringify({ bend: version, files }, null, 2)}\n`);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -166,7 +174,7 @@ function check() {
     for (const name of coreList) {
       prove(name);
       const freshPath = join(scratch, `${name}-kernel.generated.js`);
-      writeFileSync(freshPath, emitWrapped(name, scratch));
+      writeFileSync(freshPath, emitWrapped(name, scratch, foundBend));
       const committedRel = outputPath(name);
       const committedPath = join(root, committedRel);
       const freshHash = sha256File(freshPath);

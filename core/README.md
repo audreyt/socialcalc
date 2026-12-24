@@ -21,7 +21,8 @@ Verified Bend 2 kernels compiled to JavaScript and bundled into SocialCalc.
 - `core/core.lock.json`: pinned Bend version and SHA-256 hashes of all sources
   and generated kernels.
 - `js/formula-ref-kernel.generated.js`: emitted global script defining
-  `FormulaRefKernel`; never edit by hand.
+  `FormulaRefKernel`; never edit by hand. Its runtime helpers come from Bend
+  (Apache-2.0; see `LICENSE.txt` and `LEGAL.txt`).
 - `types/formula-ref-kernel.d.ts`: internal ambient types for `FormulaRefKernel`.
 
 ## Changing a kernel
