@@ -9,15 +9,16 @@
     "2026-07-23": "js/formula1.ts remeasured from two complementary exact shard reports (MUTATE_SHARD ranges 1-7073 and 7074-14064; MUTATION_SHARDS-declared, contiguous, whole-file-covering). Expanded formula1 owned-test coverage (RANK/MEDIAN/QUARTILE, XLOOKUP/XMATCH, text/regex/math-stat/logical/reference suites, lemma facades, filters-tables SUBTOTAL, formula1-coverage-gaps*) supersedes the 2026-07-14 61.44% / 6,213-mutant measurement — no survivors filtered or dispositioned away. Merged exact denominator 13,766 mutants: 10,566 Killed / 187 Timeout / 2,939 Survived / 74 NoCoverage; score 78.11274153712044%; floor Math.floor = 78; minimumMutants = 13,766. The merge validator proved complementary ranges and zero locus overlap; the merged score meets the new floor 78 and denominator 13,766.",
     "2026-12-24": "js/formula-ref.ts remeasured as the TypeScript host of the proved Bend kernel (FormulaRefKernel). Fresh exact MUTATE_TARGET=js/formula-ref.ts run measured 514 mutants: 484 Killed / 5 Timeout / 25 Survived / 0 NoCoverage / 0 Errors; score 95.14% (489/514), floor Math.floor = 95, minimumMutants = 514. All 25 survivors are proved equivalent (6 A1 invariants, 12 Bend-ABI constructor tags, 6 clampNat/makeEdit/makeShift zero/bound fixed points, and 1 tail-indexed rows array initializer); floor moved from 97 to 95 because the rewritten decision logic moved into the unmutated generated kernel while those equivalent host mutants remain scored.",
     "2026-12-27": "Onboarded the 3 previously unmeasured build.ts coreFiles modules (workbook.ts, socialcalcdatavalidation.ts, workbook-ui.ts) with real isolated exact-module Stryker runs (STRYKER_CONCURRENCY=4, timeoutMS=10000, timeoutFactor=2, no mutator exclusions, zero static mutants). js/workbook.ts: 648 mutants (528 Killed / 3 Timeout / 116 Survived / 0 NoCoverage / 1 RuntimeError in Vitest errorToString at L832); release-gate score (531/648) = 81.944444% (Stryker table excluding RuntimeError prints 82.07%), floor = 81, minimumMutants = 648. js/socialcalcdatavalidation.ts: initial run 84.08% (299 Killed / 2 Timeout / 57 Survived of 358); after adding test/data-validation-mutation-survivors.test.ts (kills between/notBetween/gt/lt boundary EqualityOperator gaps, IsBlank, ComputeOutcome, ResolveBound, ResolveListValues, and op='ne' invalid-bound/NaN fail-closed gaps), remeasured fresh exact run at 358 mutants (326 Killed / 2 Timeout / 30 Survived / 0 NoCoverage / 0 RuntimeError); score = 91.620112%, floor = 91, minimumMutants = 358. js/workbook-ui.ts: 197 mutants (159 Killed / 2 Timeout / 36 Survived / 0 NoCoverage / 0 RuntimeError); score = 81.725888%, floor = 81, minimumMutants = 197.",
-    "2026-12-27-pivot": "js/pivot.ts remeasured after moving pure spill/pivot policies into the proved Bend kernel (core/spill-pivot) and upgrading toolchain to vite-plus 1.12.0 / vitest 5.1.2 / @stryker-mutator 10.2.0 (STRYKER_CONCURRENCY=8, Babel 8 instrumenter). Two independent fresh runs produced identical counts: 1,192 mutants (891 Killed / 17 Timeout / 284 Survived / 0 NoCoverage / 0 Errors); evaluateFileReport score = 76.1744966442953% (908/1192), floor = Math.floor(76.1744966442953) = 76, minimumMutants = 1192. The mutant count grew from 1,022 to 1,192 because host-boundary/Nat-range clamping wrappers remain in js/pivot.ts while the proved policies moved into the unmutated generated kernel."
+    "2026-12-27-pivot": "js/pivot.ts remeasured after moving pure spill/pivot policies into the proved Bend kernel (core/spill-pivot) and upgrading toolchain to vite-plus 1.12.0 / vitest 5.1.2 / @stryker-mutator 10.2.0 (STRYKER_CONCURRENCY=8, Babel 8 instrumenter). Two independent fresh runs produced identical counts: 1,192 mutants (891 Killed / 17 Timeout / 284 Survived / 0 NoCoverage / 0 Errors); evaluateFileReport score = 76.1744966442953% (908/1192), floor = Math.floor(76.1744966442953) = 76, minimumMutants = 1192. The mutant count grew from 1,022 to 1,192 because host-boundary/Nat-range clamping wrappers remain in js/pivot.ts while the proved policies moved into the unmutated generated kernel.",
+    "2026-12-27-stryker10": "Remeasured formula-ref.ts (after moving test/formula-ref-mutation-survivors.test.ts to index 0 of formulaOnlyTests to eliminate the Vitest 5 worker crash on coordToCr's 10/r mutant) and the 4 fast tight-margin modules impacted by Stryker 10.2.0's new CallExpression mutator (STRYKER_CONCURRENCY=8, Babel 8 instrumenter): js/formula-ref.ts 515 mutants (486 Killed / 4 Timeout / 25 Survived / 0 NoCov / 0 Errors; 490/515 = 95.1456%, floor = 95); js/workbook-ui.ts 233 mutants (+36 CallExpression, 9 survived; 185 Killed / 3 Timeout / 45 Survived; 188/233 = 80.6867%, floor = 80, down from 81 strictly from the new CallExpression mutator); js/socialcalcviewer.ts 388 mutants (+13 CallExpression, 8 survived; 277 Killed / 3 Timeout / 108 Survived; 280/388 = 72.1649%, floor = 72, down from 73 strictly from the new CallExpression mutator); js/workbook.ts 680 mutants (+32 CallExpression, 4 survived; 556 Killed / 3 Timeout / 120 Survived / 1 RuntimeError at L832; 559/680 = 82.2059%, floor = 82); js/formatnumber2.ts 1,433 mutants (1,325 Killed / 20 Timeout / 88 Survived; 1,345/1,433 = 93.8590%, floor = 93)."
   },
   "modules": {
     "js/formatnumber2.ts": {
       "measured": true,
-      "minimumMutants": 1399,
+      "minimumMutants": 1433,
       "break": 93,
-      "measuredAt": "2026-07-14",
-      "score": "93.78"
+      "measuredAt": "2026-12-27",
+      "score": "93.86"
     },
     "js/socialcalcconstants.ts": {
       "measured": true,
@@ -49,10 +50,10 @@
     },
     "js/formula-ref.ts": {
       "measured": true,
-      "minimumMutants": 514,
+      "minimumMutants": 515,
       "break": 95,
-      "measuredAt": "2026-12-24",
-      "score": "95.14"
+      "measuredAt": "2026-12-27",
+      "score": "95.15"
     },
     "js/socialcalc-3.ts": {
       "measured": true,
@@ -91,10 +92,10 @@
     },
     "js/socialcalcviewer.ts": {
       "measured": true,
-      "minimumMutants": 375,
-      "break": 73,
-      "measuredAt": "2026-07-22",
-      "score": "73.33"
+      "minimumMutants": 388,
+      "break": 72,
+      "measuredAt": "2026-12-27",
+      "score": "72.16"
     },
     "js/chart.ts": {
       "measured": true,
@@ -105,10 +106,10 @@
     },
     "js/workbook.ts": {
       "measured": true,
-      "minimumMutants": 648,
-      "break": 81,
+      "minimumMutants": 680,
+      "break": 82,
       "measuredAt": "2026-12-27",
-      "score": "81.94"
+      "score": "82.21"
     },
     "js/socialcalcdatavalidation.ts": {
       "measured": true,
@@ -119,10 +120,10 @@
     },
     "js/workbook-ui.ts": {
       "measured": true,
-      "minimumMutants": 197,
-      "break": 81,
+      "minimumMutants": 233,
+      "break": 80,
       "measuredAt": "2026-12-27",
-      "score": "81.73"
+      "score": "80.69"
     }
   }
 }

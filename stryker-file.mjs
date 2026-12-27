@@ -90,6 +90,7 @@ const sheetCoreTests = [
 // OperandsAsRangeOnSheet sheet-qualified error branches and OperandAsNumber
 // DetermineValueType fallbacks that the shared formula suite otherwise misses.
 const formulaOnlyTests = [
+  "test/formula-ref-mutation-survivors.test.ts",
   "test/formula-coverage.test.ts",
   "test/formula.test.ts",
   "test/formula-column-range.test.ts",
@@ -100,7 +101,6 @@ const formulaOnlyTests = [
   "test/formula-rewrite-regressions.test.ts",
   "test/formula-parse-mutation-survivors.test.ts",
   "test/formula-operand-mutation-survivors.test.ts",
-  "test/formula-ref-mutation-survivors.test.ts",
   "test/hardening-formula-branches.test.ts",
   "test/formula-numeric-error-classification-regressions.test.ts",
   "test/formula-date-arithmetic.test.ts",
