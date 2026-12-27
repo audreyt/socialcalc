@@ -254,6 +254,7 @@ FormulaMut.SPILL_MAX_CELLS = 100000;
 // engine's own call-stack ceiling.
 FormulaMut.LAMBDA_MAX_DEPTH = 200;
 // Spill policies hosted over SpillPivotKernel (clamping helpers live in js/pivot.ts).
+// Out-of-range inputs preserve exact equality/ordering outside Bend's Nat ceiling.
 // Keeps exact line count with MUTATION_SHARDS in stryker-file.mjs.
 FormulaMut.PlanSpillStatus = (ac, ar, r, c, mc, mr, cap) =>
   SC.Pivot.PlanPivotStatus(ac, ar, r, c, mc, mr, cap);
@@ -266,18 +267,17 @@ FormulaMut.ClassifyResizeMembership = function (oldValue, newValue) {
   return 3;
 };
 FormulaMut.KeepUniqueItem = function (index, firstIndex, count, exactlyOnce) {
+  var ok = pivotIsNat(index) && pivotIsNat(firstIndex);
   return SpillPivotKernel.keep_unique(
-    pivotCountNat(index),
-    pivotCountNat(firstIndex),
-    pivotCountNat(count),
+    ok ? index : 0,
+    ok ? firstIndex : index === firstIndex ? 0 : 1,
+    pivotIsNat(count) ? count : 0,
     Boolean(exactlyOnce),
   );
 };
 FormulaMut.StableTieCompare = function (result, indexA, indexB) {
-  return pivotDecodeTieBreak(
-    SpillPivotKernel.stable_tie(result !== 0, pivotCountNat(indexA), pivotCountNat(indexB)),
-    result,
-  );
+  var idx = pivotOrderPair(indexA, indexB);
+  return pivotDecodeTieBreak(SpillPivotKernel.stable_tie(result !== 0, idx[0], idx[1]), result);
 };
 
 // Statistics pure policies mirroring lemma/statistics.ts (Dafny/Lean-verified

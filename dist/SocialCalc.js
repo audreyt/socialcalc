@@ -10907,17 +10907,57 @@ More comments yet to come...
     { $: 'AggMin' },
     { $: 'AggMax' },
   ];
-  function pivotRectNat(n) {
-    if (!Number.isInteger(n) || n <= 0) return 0;
-    return n > PIVOT_KERNEL_MAX_DIM ? PIVOT_KERNEL_MAX_DIM : n;
+  function pivotIsDim(n) {
+    return Number.isInteger(n) && n >= 0 && n <= PIVOT_KERNEL_MAX_DIM;
+  }
+  function pivotIsNat(n) {
+    return Number.isInteger(n) && n >= 0 && n <= PIVOT_KERNEL_MAX_NAT;
   }
   function pivotBudgetNat(n) {
+    if (n === Infinity) return PIVOT_KERNEL_MAX_NAT;
     if (!Number.isFinite(n) || !(n > 0)) return 0;
     return n > PIVOT_KERNEL_MAX_NAT ? PIVOT_KERNEL_MAX_NAT : Math.floor(n);
   }
   function pivotCountNat(n) {
     if (!Number.isInteger(n) || !(n > 0)) return 0;
     return n > PIVOT_KERNEL_MAX_NAT ? PIVOT_KERNEL_MAX_NAT : n;
+  }
+  function pivotOrderPair(a, b) {
+    if (pivotIsNat(a) && pivotIsNat(b)) return [a, b];
+    if (a < b) return [0, 1];
+    if (a > b) return [1, 0];
+    return [0, 0];
+  }
+  function pivotRectArgs(ac, ar, rows, cols, mc, mr, cap) {
+    if (
+      pivotIsDim(ac) &&
+      pivotIsDim(ar) &&
+      pivotIsDim(rows) &&
+      pivotIsDim(cols) &&
+      pivotIsDim(mc) &&
+      pivotIsDim(mr)
+    ) {
+      return [ac, ar, rows, cols, mc, mr, pivotBudgetNat(cap)];
+    }
+    if (!(Number.isInteger(rows) && rows > 0 && Number.isInteger(cols) && cols > 0)) {
+      return [0, 0, 0, 0, 0, 0, 0];
+    }
+    if (
+      !(
+        Number.isInteger(ac) &&
+        ac >= 1 &&
+        Number.isInteger(ar) &&
+        ar >= 1 &&
+        Number.isInteger(mc) &&
+        Number.isInteger(mr) &&
+        ac + cols - 1 <= mc &&
+        ar + rows - 1 <= mr
+      )
+    ) {
+      return [0, 1, 1, 1, 1, 1, 1];
+    }
+    var budgetOk = Number.isFinite(cap) ? rows * cols <= cap : cap === Infinity;
+    return [1, 1, 1, 1, 1, 1, budgetOk ? 1 : 0];
   }
   function pivotValKind(typeChar) {
     if (typeChar === 'n') return { $: 'ValNum' };
@@ -10954,12 +10994,14 @@ More comments yet to come...
     return SpillPivotKernel.type_rank(pivotValKind(typeChar));
   };
   SC.Pivot.CompareGroupKey = function (rankA, rankB, sameTypeCompare, indexA, indexB) {
+    var rk = pivotOrderPair(rankA, rankB);
+    var idx = pivotOrderPair(indexA, indexB);
     var tb = SpillPivotKernel.compare_group_key(
-      pivotCountNat(rankA),
-      pivotCountNat(rankB),
+      rk[0],
+      rk[1],
       sameTypeCompare !== 0,
-      pivotCountNat(indexA),
-      pivotCountNat(indexB),
+      idx[0],
+      idx[1],
     );
     return pivotDecodeTieBreak(tb, sameTypeCompare);
   };
@@ -11001,15 +11043,8 @@ More comments yet to come...
       : 0;
   };
   SC.Pivot.PlanPivotStatus = function (anchorCol, anchorRow, rows, cols, maxCol, maxRow, maxCells) {
-    var st = SpillPivotKernel.plan_rect_status(
-      pivotRectNat(anchorCol),
-      pivotRectNat(anchorRow),
-      pivotRectNat(rows),
-      pivotRectNat(cols),
-      pivotRectNat(maxCol),
-      pivotRectNat(maxRow),
-      pivotBudgetNat(maxCells),
-    );
+    var a = pivotRectArgs(anchorCol, anchorRow, rows, cols, maxCol, maxRow, maxCells);
+    var st = SpillPivotKernel.plan_rect_status(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
     if (st.$ === 'RectInvalidShape') return 1;
     if (st.$ === 'RectBoundsOverflow') return 2;
     if (st.$ === 'RectResourceLimit') return 3;
@@ -18424,18 +18459,17 @@ More comments yet to come...
     return 3;
   };
   FormulaMut.KeepUniqueItem = function (index, firstIndex, count, exactlyOnce) {
+    var ok = pivotIsNat(index) && pivotIsNat(firstIndex);
     return SpillPivotKernel.keep_unique(
-      pivotCountNat(index),
-      pivotCountNat(firstIndex),
-      pivotCountNat(count),
+      ok ? index : 0,
+      ok ? firstIndex : index === firstIndex ? 0 : 1,
+      pivotIsNat(count) ? count : 0,
       Boolean(exactlyOnce),
     );
   };
   FormulaMut.StableTieCompare = function (result, indexA, indexB) {
-    return pivotDecodeTieBreak(
-      SpillPivotKernel.stable_tie(result !== 0, pivotCountNat(indexA), pivotCountNat(indexB)),
-      result,
-    );
+    var idx = pivotOrderPair(indexA, indexB);
+    return pivotDecodeTieBreak(SpillPivotKernel.stable_tie(result !== 0, idx[0], idx[1]), result);
   };
   FormulaMut.DoubledAverageRank = function (bestRank, tieCount) {
     return 2 * bestRank + tieCount - 1;

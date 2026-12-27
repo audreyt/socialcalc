@@ -78,12 +78,16 @@ var PIVOT_KERNEL_AGGS: SpillPivotKernelTypes.AggFn[] = [
   { $: "AggMax" },
 ];
 
-function pivotRectNat(n: number): number {
-  if (!Number.isInteger(n) || n <= 0) return 0;
-  return n > PIVOT_KERNEL_MAX_DIM ? PIVOT_KERNEL_MAX_DIM : n;
+function pivotIsDim(n: number): boolean {
+  return Number.isInteger(n) && n >= 0 && n <= PIVOT_KERNEL_MAX_DIM;
+}
+
+function pivotIsNat(n: number): boolean {
+  return Number.isInteger(n) && n >= 0 && n <= PIVOT_KERNEL_MAX_NAT;
 }
 
 function pivotBudgetNat(n: number): number {
+  if (n === Infinity) return PIVOT_KERNEL_MAX_NAT;
   if (!Number.isFinite(n) || !(n > 0)) return 0;
   return n > PIVOT_KERNEL_MAX_NAT ? PIVOT_KERNEL_MAX_NAT : Math.floor(n);
 }
@@ -91,6 +95,53 @@ function pivotBudgetNat(n: number): number {
 function pivotCountNat(n: number): number {
   if (!Number.isInteger(n) || !(n > 0)) return 0;
   return n > PIVOT_KERNEL_MAX_NAT ? PIVOT_KERNEL_MAX_NAT : n;
+}
+
+function pivotOrderPair(a: number, b: number): [number, number] {
+  if (pivotIsNat(a) && pivotIsNat(b)) return [a, b];
+  if (a < b) return [0, 1];
+  if (a > b) return [1, 0];
+  return [0, 0];
+}
+
+function pivotRectArgs(
+  ac: number,
+  ar: number,
+  rows: number,
+  cols: number,
+  mc: number,
+  mr: number,
+  cap: number,
+): [number, number, number, number, number, number, number] {
+  if (
+    pivotIsDim(ac) &&
+    pivotIsDim(ar) &&
+    pivotIsDim(rows) &&
+    pivotIsDim(cols) &&
+    pivotIsDim(mc) &&
+    pivotIsDim(mr)
+  ) {
+    return [ac, ar, rows, cols, mc, mr, pivotBudgetNat(cap)];
+  }
+  if (!(Number.isInteger(rows) && rows > 0 && Number.isInteger(cols) && cols > 0)) {
+    return [0, 0, 0, 0, 0, 0, 0];
+  }
+  if (
+    !(
+      Number.isInteger(ac) &&
+      ac >= 1 &&
+      Number.isInteger(ar) &&
+      ar >= 1 &&
+      Number.isInteger(mc) &&
+      Number.isInteger(mr) &&
+      ac + cols - 1 <= mc &&
+      ar + rows - 1 <= mr
+    )
+  ) {
+    return [0, 1, 1, 1, 1, 1, 1];
+  }
+  var budgetOk = Number.isFinite(cap) ? rows * cols <= cap : cap === Infinity;
+  return [1, 1, 1, 1, 1, 1, budgetOk ? 1 : 0];
 }
 
 function pivotValKind(typeChar: string): SpillPivotKernelTypes.ValKind {
@@ -145,13 +196,9 @@ SC.Pivot.CompareGroupKey = function (
   indexA: number,
   indexB: number,
 ): number {
-  var tb = SpillPivotKernel.compare_group_key(
-    pivotCountNat(rankA),
-    pivotCountNat(rankB),
-    sameTypeCompare !== 0,
-    pivotCountNat(indexA),
-    pivotCountNat(indexB),
-  );
+  var rk = pivotOrderPair(rankA, rankB);
+  var idx = pivotOrderPair(indexA, indexB);
+  var tb = SpillPivotKernel.compare_group_key(rk[0], rk[1], sameTypeCompare !== 0, idx[0], idx[1]);
   return pivotDecodeTieBreak(tb, sameTypeCompare);
 };
 
@@ -234,15 +281,8 @@ SC.Pivot.PlanPivotStatus = function (
   maxRow: number,
   maxCells: number,
 ): number {
-  var st = SpillPivotKernel.plan_rect_status(
-    pivotRectNat(anchorCol),
-    pivotRectNat(anchorRow),
-    pivotRectNat(rows),
-    pivotRectNat(cols),
-    pivotRectNat(maxCol),
-    pivotRectNat(maxRow),
-    pivotBudgetNat(maxCells),
-  );
+  var a = pivotRectArgs(anchorCol, anchorRow, rows, cols, maxCol, maxRow, maxCells);
+  var st = SpillPivotKernel.plan_rect_status(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
   if (st.$ === "RectInvalidShape") return 1;
   if (st.$ === "RectBoundsOverflow") return 2;
   if (st.$ === "RectResourceLimit") return 3;
