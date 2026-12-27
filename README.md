@@ -455,8 +455,11 @@ Four pure algorithmic policy surfaces live in proved Bend 2 kernels under
 
 `vp run core:build` proves all four kernels with Bend 2.0.41, emits the
 `js/*-kernel.generated.js` global scripts, and updates `core/core.lock.json`;
-`vp run core:check` re-proves and verifies the emitted output. See
-[`core/README.md`](core/README.md) for boundaries, proofs, and traps.
+`vp run core:check` re-proves and verifies the emitted output. Both the Bend
+and release workflows also check the emitted formula JS against Bend, prove
+the four kernels' 260 laws with AnTT, and require two named mutation
+refutations. See [independent checks](core/README.md#independent-checks)
+for commands and trust boundaries.
 
 ### LemmaScript verification
 
