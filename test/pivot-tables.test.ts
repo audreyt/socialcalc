@@ -555,8 +555,31 @@ test("save/load round-trips the pivot definition and re-derives output on saniti
   sheet2.ParseSheetSave(saved);
   expect(sheet2.pivots.F1).toBeDefined();
   expect(sheet2.pivots.F1.source).toBe("A1:D5");
+  // Consumers can read or export the cached table before the first recalc.
+  expect(sheet2.cells.F1.datavalue).toBe("Region");
+  expect(sheet2.cells.F1.valuetype).toBe("t");
   expect(sheet2.cells.G2?.pivotowner).toBe("F1");
   expect(sheet2.cells.G2?.datavalue).toBe(150);
+  expect(execute(SC, sheet2, "refreshpivot F1", false)).toBe("");
+  expect(sheet2.cells.F1.datavalue).toBe("Region");
+  expect(execute(SC, sheet2, "deletepivot F1", false)).toBe("");
+  expect(sheet2.cells.F1.datavalue).toBe("");
+  expect(sheet2.cells.G2).toBeUndefined();
+});
+
+test("CSV exports the pivot header from a full save without recalculating", async () => {
+  const { SC, sheet } = await withSource();
+  const def = {
+    source: "A1:D5",
+    rowFields: ["Region"],
+    colFields: [],
+    valueFields: [{ field: "Units", agg: "sum" }],
+  };
+  expect(execute(SC, sheet, defineCmd("F1", def, SC))).toBe("");
+  const csv = SC.ConvertSaveToOtherFormat(sheet.CreateSheetSave(), "csv");
+  const rows = csv.split("\n");
+  expect(rows[0].split(",")[5]).toBe("Region");
+  expect(rows[1].split(",").slice(5, 7)).toEqual(["East", "15"]);
 });
 
 test("range/clipboard save strips pivot ownership metadata from copied cells", async () => {
@@ -579,6 +602,12 @@ test("range/clipboard save strips pivot ownership metadata from copied cells", a
   const clip = sheet.CreateSheetSave("F1:H3", true);
   expect(clip).not.toContain("pivotowner");
   expect(clip).not.toContain("\npivot:");
+  const copy = new SC.Sheet();
+  copy.ParseSheetSave(clip);
+  expect(copy.cells.F1?.datavalue).toBe("Region");
+  expect(copy.cells.F1.pivotrows).toBeUndefined();
+  expect(copy.cells.G2.datavalue).toBe(150);
+  expect(sheet.cells.F1.pivotrows).toBe(3);
 });
 
 test("SanitizePivots drops a structurally invalid stored definition and orphaned owned cells", async () => {

@@ -1631,6 +1631,8 @@ SC.CreateSheetSave = function (sheetobj: any, range: any, canonicalize: any) {
           cell.pivotcols != null)
       ) {
         cell = Object.assign({}, cell);
+        if (cell.spillowner || cell.pivotowner || (cell.pivotrows && cell.datatype == null))
+          cell.datatype = cell.valuetype && cell.valuetype.charAt(0) === "n" ? "v" : "t";
         delete cell.spillrows;
         delete cell.spillcols;
         delete cell.spillowner;
@@ -1641,8 +1643,6 @@ SC.CreateSheetSave = function (sheetobj: any, range: any, canonicalize: any) {
         delete cell.pivotowner;
         delete cell.pivotrow;
         delete cell.pivotcol;
-        if (sheetobj.cells[coord].spillowner || sheetobj.cells[coord].pivotowner)
-          cell.datatype = cell.valuetype && cell.valuetype.charAt(0) === "n" ? "v" : "t";
       }
       line = sheetobj.CellToString(cell);
       if (line.length == 0) continue; // ignore completely empty cells
@@ -1860,7 +1860,7 @@ SC.CellToString = function (sheet: any, cell: any) {
   if (cell.datatype == "v") {
     if (cell.valuetype == "n") line += ":v:" + value;
     else line += ":vt:" + cell.valuetype + ":" + value;
-  } else if (cell.datatype == "t") {
+  } else if (cell.datatype == "t" || (cell.pivotrows && cell.datatype == null)) {
     if (cell.valuetype == SocialCalc.Constants.textdatadefaulttype) line += ":t:" + value;
     else line += ":vt:" + cell.valuetype + ":" + value;
   } else if (cell.datatype == null && (cell.spillowner || cell.pivotowner)) {
