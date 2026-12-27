@@ -257,9 +257,12 @@ export const testsByFile = {
     "test/socialcalcconstants-mutation-survivors.test.ts",
     "test/socialcalcconstants-oracle-parity.test.ts",
   ],
-  // formula1 owns the FunctionList implementations; parse/operand/ref share
-  // the shared formulaOnlyTests base (critical PR gate) but not formula1OnlyTests.
+  // formula1 owns the FunctionList implementations; metadata-parity runs first
+  // so static/init mutants die on test #1. parse/operand/ref share the shared
+  // formulaOnlyTests base (critical PR gate) but not formula1OnlyTests or the
+  // formula1-only metadata parity suite.
   "formula1.ts": [
+    "test/formula1-metadata-parity.test.ts",
     ...formulaOnlyTests,
     ...formula1OnlyTests,
     ...commandRegressionTests,
@@ -301,6 +304,7 @@ export const testsByFile = {
   // suites cover general Sheet behavior, security, cache/recalc, protection,
   // conditional formatting, spill behavior, and workbook adapters.
   "socialcalc-3.ts": [
+    "test/sheet-static-tables.test.ts",
     ...sheetCoreTests,
     ...commandRegressionTests,
     ...differentialTests,
@@ -392,6 +396,7 @@ export const testsByFile = {
   // LoadColumnChoosers/InitializeSpreadsheetControl branches that the
   // older control matrix left as NoCoverage dilution.
   "socialcalcspreadsheetcontrol.ts": [
+    "test/spreadsheetcontrol-constructor-contract.test.ts",
     ...editorTests,
     "test/hardening-control-viewer.test.ts",
     "test/workbook-ui.test.ts",
