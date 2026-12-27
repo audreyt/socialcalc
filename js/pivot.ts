@@ -165,16 +165,18 @@ function pivotPrependClaim(
   cell: any,
   intersects: boolean,
 ): SpillPivotKernelTypes.List<SpillPivotKernelTypes.ClaimInput> {
-  var isForeign = Boolean(cell.spillowner || cell.pivotowner);
+  // Both callers have already excluded the anchor and its own children.
+  const isForeign = Boolean(cell.spillowner || cell.pivotowner);
+  const blank = cell.valuetype === "b" && !cell.formula && !cell.readonly;
   return {
     $: "Con",
     head: {
       $: "ClaimInput",
       is_anchor: false,
-      is_blank: false,
+      is_blank: blank,
       is_same_owner: false,
       is_foreign_owner: isForeign,
-      has_user_content: !isForeign && !intersects,
+      has_user_content: !blank && !isForeign && !intersects,
       is_merged: intersects,
     },
     tail: claims,
@@ -838,7 +840,7 @@ SC.Pivot.RefreshPivot = function (sheet: any, anchor: string): string {
     for (c = 0; c < oldCols; c++) {
       if (r < rows && c < cols) continue;
       var stale = sheet.cells[SocialCalc.crToCoord(cr.col + c, cr.row + r)];
-      if (stale && stale.pivotowner === anchor) delete sheet.cells[stale.coord];
+      if (stale && stale.pivotowner === anchor) releaseDerivedCell(sheet, stale);
     }
 
   var anchorCell = sheet.GetAssuredCell(anchor);
@@ -855,7 +857,7 @@ SC.Pivot.RefreshPivot = function (sheet: any, anchor: string): string {
       var value = grid[r][c];
       var childcoord = SocialCalc.crToCoord(cr.col + c, cr.row + r);
       var child = sheet.cells[childcoord];
-      if (!child || child.pivotowner !== anchor) child = new SocialCalc.Cell(childcoord);
+      if (!child) child = new SocialCalc.Cell(childcoord);
       child.datavalue = value.value;
       child.valuetype = value.type;
       if (value.type === "e") child.errors = value.value;
@@ -898,7 +900,7 @@ SC.Pivot.ClearPivot = function (sheet: any, anchor: string): boolean {
       var coord = SocialCalc.crToCoord(cr.col + c, cr.row + r);
       var cell = sheet.cells[coord];
       if (cell && cell.pivotowner === anchor) {
-        delete sheet.cells[coord];
+        releaseDerivedCell(sheet, cell);
         removed = true;
       }
     }
@@ -921,7 +923,7 @@ SC.Pivot.ClearAllDerivedPivots = function (sheet: any): void {
     var cell = sheet.cells[key];
     if (!cell) continue;
     if (cell.pivotowner) {
-      delete sheet.cells[key];
+      releaseDerivedCell(sheet, cell);
       changed = true;
     } else if (cell.pivotrows || cell.pivotcols) {
       delete cell.pivotrows;

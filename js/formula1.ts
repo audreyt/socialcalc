@@ -406,20 +406,36 @@ FormulaMut.TypeLookupTable = {
  * @param {any} sheet
  * @param {boolean | number} [allowrangereturn]
  */
+const lambdaWork = new WeakMap<SocialCalc.Sheet, { remaining: number }>();
+const lambdaLimit = new RangeError("Lambda work limit");
+
+// Depth alone does not bound siblings. Charge token visits against one
+// allowance across names, LET bindings, MAP iterations and recursive calls.
+function withLambdaBudget(sheet: SocialCalc.Sheet, run: () => SocialCalc.FormulaEvaluateResult) {
+  if (lambdaWork.has(sheet)) return run();
+  lambdaWork.set(sheet, { remaining: 2_500_000 });
+  try {
+    return run();
+  } catch (error) {
+    if (error !== lambdaLimit) throw error;
+    delete sheet.checknamecirc;
+    return { value: 0, type: "e#NUM!", error: SocialCalc.Constants.s_calcerrnumericoverflow };
+  } finally {
+    lambdaWork.delete(sheet);
+  }
+}
+
 FormulaMut.evaluate_parsed_formula = function (parseinfo, sheet, allowrangereturn) {
-  var result;
-
-  var scf = SocialCalc.Formula;
-
-  var revpolish;
-
-  var resolved = scf.ExtractSpecialForms(parseinfo, sheet, sheet.formulaScope || []);
-
-  revpolish = scf.ConvertInfixToPolish(resolved); // result is either an array or a string with error text
-
-  result = scf.EvaluatePolish(resolved, revpolish, sheet, allowrangereturn);
-
-  return result;
+  return withLambdaBudget(sheet, () => {
+    const scf = SocialCalc.Formula;
+    const resolved = scf.ExtractSpecialForms(parseinfo, sheet, sheet.formulaScope || []);
+    return scf.EvaluatePolish(
+      resolved,
+      scf.ConvertInfixToPolish(resolved),
+      sheet,
+      allowrangereturn,
+    );
+  });
 };
 
 // ------------------------------------------------------------------------
@@ -566,6 +582,14 @@ function makeScopeFrame(
  */
 FormulaMut.EvaluateFormulaTokens = function (tokens, sheet, scope, allowrangereturn) {
   var scf = SocialCalc.Formula;
+  const budget = lambdaWork.get(sheet);
+  if (!budget) {
+    return withLambdaBudget(sheet, () =>
+      scf.EvaluateFormulaTokens(tokens, sheet, scope, allowrangereturn),
+    );
+  }
+  budget.remaining -= 1 + Math.ceil(tokens.length * (1 + scope.length / 8));
+  if (budget.remaining < 0) throw lambdaLimit;
   var previousScope = sheet.formulaScope;
   sheet.formulaScope = scope;
   try {
@@ -897,6 +921,70 @@ SocialCalc.DebugLog = function (_logObject) {
  * @param {any} sheet
  * @param {boolean | number} [allowrangereturn]
  */
+// A range normally acts as a cursor: popping one cell pushes the rest back.
+// Binary operators must consume exactly two operands, including inside FILTER.
+// Use the existing scalar evaluator at each position so coercion and errors
+// agree with the corresponding single-cell formula.
+function evaluateRangePair(
+  sheet: SocialCalc.Sheet,
+  operator: SocialCalc.FormulaParseToken,
+  pair: readonly [SocialCalc.FormulaOperand, SocialCalc.FormulaOperand],
+): SocialCalc.FormulaValueResult {
+  const F = SocialCalc.Formula;
+  const invalid = { type: "e#VALUE!", value: 0 };
+  let rows = 1;
+  let cols = 1;
+  const sources: ((row: number, col: number) => SocialCalc.FormulaOperand)[] = [];
+  for (const part of pair) {
+    if (part.type !== "range") {
+      sources.push(() => part);
+      continue;
+    }
+    const area = F.DecodeRangeParts(sheet, part.value);
+    if (!area || !(area.nrows * area.ncols <= F.SPILL_MAX_CELLS)) return invalid;
+    if (area.nrows * area.ncols > 1) {
+      if (rows * cols > 1 && (rows !== area.nrows || cols !== area.ncols)) return invalid;
+      rows = area.nrows;
+      cols = area.ncols;
+    }
+    const suffix = area.sheetname ? "!" + area.sheetname : "";
+    sources.push((r, c) => ({
+      type: "coord",
+      value:
+        SocialCalc.crToCoord(
+          area.col1num + (area.ncols === 1 ? 0 : c),
+          area.row1num + (area.nrows === 1 ? 0 : r),
+        ) + suffix,
+    }));
+  }
+  const cells: SocialCalc.FormulaArrayCell[][] = [];
+  const token = (value: SocialCalc.FormulaOperand): SocialCalc.FormulaParseToken => ({
+    type: F.TokenType.special,
+    text: "",
+    opcode: 0,
+    specialValue: value,
+  });
+  let characters = 0;
+  for (let r = 0; r < rows; r++) {
+    const row: SocialCalc.FormulaArrayCell[] = [];
+    for (let c = 0; c < cols; c++) {
+      const result = F.EvaluatePolish(
+        [...sources.map((get) => token(get(r, c))), operator],
+        [0, 1, 2],
+        sheet,
+      );
+      if (rows * cols === 1) return result;
+      if (typeof result.value === "string") {
+        characters += result.value.length;
+        if (characters > 1_000_000) return invalid;
+      }
+      row.push({ type: result.type, value: result.value });
+    }
+    cells.push(row);
+  }
+  return { type: "array", value: { rows, cols, cells } };
+}
+
 FormulaMut.EvaluatePolish = function (parseinfo, revpolish, sheet, allowrangereturn) {
   var scf = SocialCalc.Formula;
   var scc = SocialCalc.Constants;
@@ -987,26 +1075,25 @@ FormulaMut.EvaluatePolish = function (parseinfo, revpolish, sheet, allowrangeret
         // Nothing on the stack...
         return missingOperandError;
       }
-      if (
-        (operand[operand.length - 1].type == "array" ||
-          (operand.length > 1 && operand[operand.length - 2].type == "array")) &&
-        (ttext == "M" ||
-          ttext == "P" ||
-          ttext == "%" ||
-          ttext == "&" ||
-          ttext == "<" ||
-          ttext == "L" ||
-          ttext == "=" ||
-          ttext == "G" ||
-          ttext == ">" ||
-          ttext == "N" ||
-          ttext == "+" ||
-          ttext == "-" ||
-          ttext == "*" ||
-          ttext == "/" ||
-          ttext == "^")
-      ) {
-        return { value: 0, type: "e#VALUE!", error: "" };
+      if (ttext !== ":" && ttext !== "!") {
+        const unary = ttext === "M" || ttext === "P" || ttext === "%";
+        const first = operand.length - (unary ? 1 : 2);
+        for (let k = Math.max(0, first); k < operand.length; k++) {
+          if (operand[k].type === "name") operand[k] = scf.LookupName(sheet, operand[k].value);
+          if (operand[k].type === "array" || (unary && operand[k].type === "range")) {
+            return { value: 0, type: "e#VALUE!", error: "#VALUE!" };
+          }
+        }
+        if (
+          !unary &&
+          first >= 0 &&
+          (operand[first].type === "range" || operand[first + 1].type === "range")
+        ) {
+          const result = evaluateRangePair(sheet, prii, [operand[first], operand[first + 1]]);
+          operand.length = first;
+          operand.push(result);
+          continue;
+        }
       }
 
       // Unary minus
@@ -4539,13 +4626,13 @@ FormulaMut.ScanLookupVector = function (lookupvalue, vector, matchMode, searchMo
       }
       return -1;
     }
-    var pattern = new RegExp(scf.WildcardPatternToRegex(lookupvalue.value as string));
+    const patternText = scf.WildcardPatternToRegex(lookupvalue.value as string);
     for (var i = 0; i < length; i++) {
       var idx = searchMode == -1 ? length - 1 - i : i;
       var cell = cells[idx]!;
       if (cell.type.charAt(0) != "t") continue;
       var text = ((cell.value as any) + "").toLowerCase();
-      if (pattern.test(text)) return idx;
+      if (scf.CompileRegex(patternText, "", text.length)?.test(text)) return idx;
     }
     return -1;
   }
@@ -10439,8 +10526,10 @@ FormulaMut.IoFunctions = function (fname, operand, foperand, sheet, coord) {
       parameters.html[1] = operand_value[3] ? "" + operand_value[3] : "1";
       if (optionSource.length > 0) {
         var options = "<option>" + optionSource.join("</option><option>") + "</option>";
-        var optionRegExp = new RegExp("<option>" + operand_value[1], "");
-        parameters.html[2] = options.replace(optionRegExp, "<option selected>" + operand_value[1]); // select default, if any
+        parameters.html[2] = options.replace(
+          "<option>" + operand_value[1],
+          () => "<option selected>" + operand_value[1],
+        );
       }
       result = operand_value[1];
       resulttype = "ti" + fname;
@@ -12147,11 +12236,9 @@ FormulaMut.TestCriteria = function (value, type, criteria) {
         break;
 
       case "regex":
-        try {
-          cond = (value as any).search(new RegExp(basevalue.value as any)) != -1;
-        } catch {
-          cond = false; // regex invalid (e.g., error value) is always false
-        }
+        cond =
+          SocialCalc.Formula.CompileRegex(String(basevalue.value), "", value.length)?.test(value) ??
+          false;
         break;
     }
   }
@@ -12182,6 +12269,16 @@ FormulaMut.MaterializeArray = function (sheet, value) {
 // Shared row/column comparator: error > text > number > blank ordering,
 // case-insensitive text compare. Used by SORT (via DynamicArrayFunctions)
 // and SORTBY (via ArrayShapeFunctions) so both share one tested policy.
+function compareSortKey(
+  x: SocialCalc.FormulaArrayCell,
+  y: SocialCalc.FormulaArrayCell,
+  ascending: boolean,
+) {
+  if (x.type === "b" || y.type === "b") return Number(x.type === "b") - Number(y.type === "b");
+  const result = SocialCalc.Formula.CompareTypedCells(x, y);
+  return ascending ? result : -result;
+}
+
 FormulaMut.CompareTypedCells = function (
   x: SocialCalc.FormulaArrayCell,
   y: SocialCalc.FormulaArrayCell,
@@ -12192,6 +12289,7 @@ FormulaMut.CompareTypedCells = function (
     return x.type.charAt(0) == "e" ? 1 : -1;
   }
   if (x.type == "b" || y.type == "b") return x.type == y.type ? 0 : x.type == "b" ? -1 : 1;
+  if ((x.type === "nl") !== (y.type === "nl")) return x.type === "nl" ? 1 : -1;
   if (x.type.charAt(0) == "n" && y.type.charAt(0) == "n") return Number(x.value) - Number(y.value);
   if (x.type.charAt(0) == "n" || y.type.charAt(0) == "n") return x.type.charAt(0) == "n" ? -1 : 1;
   var xt = String(x.value).toLowerCase(),
@@ -12330,8 +12428,12 @@ FormulaMut.DynamicArrayFunctions = function (
   });
   rows.sort(function (a, b) {
     for (var z = 0; z < sortKeys.length; z++) {
-      var result = scf.CompareTypedCells(a.row[sortKeys[z]!.col]!, b.row[sortKeys[z]!.col]!);
-      if (result) return sortKeys[z]!.asc ? result : -result;
+      var result = compareSortKey(
+        a.row[sortKeys[z]!.col]!,
+        b.row[sortKeys[z]!.col]!,
+        sortKeys[z]!.asc,
+      );
+      if (result) return result;
     }
     return scf.StableTieCompare(0, a.index, b.index);
   });
@@ -13052,7 +13154,19 @@ SocialCalc.Formula.FunctionList["TEXTSPLIT"] = [
  * @param {string} pattern
  * @param {string} flags
  */
-FormulaMut.CompileRegex = function (pattern, flags) {
+FormulaMut.CompileRegex = function (pattern, flags, textLength = 0) {
+  // A deliberately restricted grammar. No repeated groups, alternation,
+  // backreferences, lookarounds or counted repetition. Each remaining
+  // quantifier has at most n+1 choices (? has two), for n+1 start positions.
+  if (pattern.length > 256 || /\\[1-9k]/.test(pattern)) return null;
+  const syntax = pattern.replace(/\\[\s\S]/g, "_");
+  if (/\(\?|\)[*+]|[|{}]/.test(syntax)) return null;
+  let paths = (textLength + 1) * (pattern.length + 1);
+  for (const ch of syntax) {
+    if (ch === "*" || ch === "+") paths *= textLength + 1;
+    if (ch === "?") paths *= 2;
+  }
+  if (paths > 4_000_000) return null;
   try {
     return new RegExp(pattern, flags);
   } catch {
@@ -13109,7 +13223,7 @@ FormulaMut.RegexMatchFunction = function (fname, operand, foperand, sheet) {
     return;
   }
 
-  var re = scf.CompileRegex(patOp.value as string, "");
+  var re = scf.CompileRegex(patOp.value as string, "", textOp.value.length);
   if (!re) {
     operand.push({ type: "e#VALUE!", value: 0 });
     return;
@@ -13138,7 +13252,7 @@ FormulaMut.RegexExtractFunction = function (fname, operand, foperand, sheet) {
     return;
   }
 
-  var re = scf.CompileRegex(patOp.value as string, "");
+  var re = scf.CompileRegex(patOp.value as string, "", textOp.value.length);
   if (!re) {
     operand.push({ type: "e#VALUE!", value: 0 });
     return;
@@ -13187,7 +13301,11 @@ FormulaMut.RegexReplaceFunction = function (fname, operand, foperand, sheet) {
     return;
   }
 
-  var re = scf.CompileRegex(patOp.value as string, "g");
+  if ((textOp.value.length + 1) * (replOp.value.length + 1) > 1_000_000) {
+    operand.push({ type: "e#VALUE!", value: 0 });
+    return;
+  }
+  var re = scf.CompileRegex(patOp.value as string, "g", textOp.value.length);
   if (!re) {
     operand.push({ type: "e#VALUE!", value: 0 });
     return;
@@ -13506,8 +13624,8 @@ FormulaMut.ArrayShapeFunctions = function (
         var keyArr = byArrays[k]!;
         var xk = byColumnSort ? keyArr.cells[0]![a.index]! : keyArr.cells[a.index]![0]!;
         var yk = byColumnSort ? keyArr.cells[0]![b.index]! : keyArr.cells[b.index]![0]!;
-        var result = scf.CompareTypedCells(xk, yk);
-        if (result) return orders[k]! > 0 ? result : -result;
+        var result = compareSortKey(xk, yk, orders[k]! > 0);
+        if (result) return result;
       }
       return scf.StableTieCompare(0, a.index, b.index);
     });

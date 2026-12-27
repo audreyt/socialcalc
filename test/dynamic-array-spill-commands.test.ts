@@ -152,6 +152,63 @@ test("invalid max-column insert does not clear spills", async () => {
   expect(sheet.cells.C1?.spillrows).toBe(3);
 });
 
+test("spills reclaim emptied, styled, and inserted blanks but not user values", async () => {
+  for (const prep of [
+    ["set A2 value n 5", "erase A2 formulas"],
+    ["set A2 bgcolor rgb(255,255,0)"],
+    ["set A2 bt 1px solid rgb(0,0,0)"],
+    ["set A9 value n 1", "insertrow A2"],
+  ]) {
+    const { sheet } = await setup([...prep, "set A1 formula SEQUENCE(3)"]);
+    expect(sheet.cells.A2, prep.join(";")).toMatchObject({ spillowner: "A1", datavalue: 2 });
+    expect(sheet.cells.A3.datavalue).toBe(3);
+  }
+  const { sheet } = await setup(["set A2 value n 5", "set A1 formula SEQUENCE(3)"]);
+  expect(sheet.cells.A1.datavalue).toBe("#SPILL!");
+  expect(sheet.cells.A2.datavalue).toBe(5);
+});
+
+test("inserting through a spill rebuilds the array, dependents and ownership", async () => {
+  const { SC, sheet } = await setup(["set A1 formula SEQUENCE(4)", "set B1 formula SUM(A1:A4)"]);
+  await scheduleCommands(SC, sheet, "insertrow A3");
+  await recalcSheet(SC, sheet);
+  expect([1, 2, 3, 4].map((i) => sheet.cells["A" + i].datavalue)).toEqual([1, 2, 3, 4]);
+  expect(sheet.cells.B1.datavalue).toBe(10);
+  const other = await setup(["set B2 formula SEQUENCE(2,3)"]);
+  await scheduleCommands(other.SC, other.sheet, "insertcol C");
+  await recalcSheet(other.SC, other.sheet);
+  expect(["B2", "C2", "D2", "B3", "C3", "D3"].map((c) => other.sheet.cells[c].datavalue)).toEqual([
+    1, 2, 3, 4, 5, 6,
+  ]);
+  expect(other.sheet.cells.C2.spillowner).toBe("B2");
+});
+
+test("an insert in the source of a sorted spill expands the range and keeps blanks last", async () => {
+  const { SC, sheet } = await setup();
+  await spill(SC, sheet);
+  await scheduleCommands(SC, sheet, "insertrow A2");
+  await recalcSheet(SC, sheet);
+  expect(sheet.cells.C1.formula).toBe("SORT(A1:A4,1,1)");
+  expect([1, 2, 3].map((i) => sheet.cells["C" + i].datavalue)).toEqual([1, 2, 3]);
+  expect(sheet.cells.C4.spillowner).toBe("C1");
+});
+
+test("paste recomputes copied anchors but a child copied alone remains a value", async () => {
+  const { SC, sheet } = await setup(["set A1 formula SEQUENCE(3)"]);
+  await scheduleCommands(SC, sheet, [
+    "copy A1:A3 all",
+    "paste F1 all",
+    "copy A2:A3 all",
+    "paste G1 all",
+  ]);
+  await recalcSheet(SC, sheet);
+  expect(sheet.cells.F1).toMatchObject({ datavalue: 1, formula: "SEQUENCE(3)" });
+  expect(sheet.cells.F2).toMatchObject({ datavalue: 2, spillowner: "F1" });
+  expect(sheet.cells.F3).toMatchObject({ datavalue: 3, spillowner: "F1" });
+  expect(sheet.cells.G1).toMatchObject({ datavalue: 2, datatype: "v" });
+  expect(sheet.cells.G2).toMatchObject({ datavalue: 3, datatype: "v" });
+});
+
 test("delete row rebuilds spill and undo restores the original anchor", async () => {
   const { SC, sheet } = await setup([
     "set A1 value n 3",

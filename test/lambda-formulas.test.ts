@@ -403,6 +403,14 @@ describe("LAMBDA", () => {
     expect(result.type).toBe("e#NUM!");
   });
 
+  test("sibling calls share a step limit, and a subsequent formula gets a fresh budget", async () => {
+    const SC = await loadSocialCalc();
+    const sheet = new SC.Sheet();
+    const map = (size: number) => `SUM(MAP(SEQUENCE(${size}),LAMBDA(x,${"x+".repeat(64)}x)))`;
+    expect((await evalFormula(SC, sheet, map(20000))).type).toBe("e#NUM!");
+    expect(await evalFormula(SC, sheet, map(2))).toMatchObject({ type: "n", value: 195 });
+  });
+
   test("calling an undefined name as a function is #VALUE!/incorrect-args, not #NAME?", async () => {
     const SC = await loadSocialCalc();
     const sheet = new SC.Sheet();

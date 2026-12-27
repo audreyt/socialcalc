@@ -118,7 +118,12 @@ test("SORT direction, multi-key stability, deterministic types, and validation",
   expect(rows("SORT(DATA,1,1)")).toHaveLength(3);
   expect(rows("SORT(A6:A7,1,1)").map((r: any[]) => r[0].type)).toEqual(["e#N/A", "e#N/A"]);
   expect(rows("SORT(A8:A10,1,1)").map((r: any[]) => r[0].value)).toEqual([1, "a", "z"]);
-  expect(rows("SORT(A11:A12,1,1)").map((r: any[]) => r[0].value)).toEqual([0, 1]);
+  for (const direction of [1, -1]) {
+    expect(rows(`SORT(A11:A12,1,${direction})`)).toEqual([
+      [{ type: "n", value: 1 }],
+      [{ type: "b", value: 0 }],
+    ]);
+  }
   expect(evaluate("SORT(A1:B3,1,1)+1").type).toBe("e#VALUE!");
   for (const f of [
     "SORT(A1:B3,3)",
@@ -203,6 +208,13 @@ test("array operands reject every binary operator with observable errors", async
 });
 test("SORT comparator pins error, blank, numeric, and text ordering", async () => {
   const SC = await loadSocialCalc();
+  // The public scalar comparator retains its raw ordering. SORT handles
+  // blanks before applying the key's direction.
+  const blank = { type: "b", value: 0 };
+  const number = { type: "n", value: 0 };
+  expect(SC.Formula.CompareTypedCells(blank, blank)).toBe(0);
+  expect(SC.Formula.CompareTypedCells(number, blank)).toBe(1);
+  expect(SC.Formula.CompareTypedCells(blank, number)).toBe(-1);
   const sheet = new SC.Sheet();
   await scheduleCommands(
     SC,
@@ -223,5 +235,32 @@ test("SORT comparator pins error, blank, numeric, and text ordering", async () =
   const rows = (formula: string) => (evaluate(formula) as any).value.cells;
   expect(rows("SORT(A1:A2,1,1)").map((r: any[]) => r[0].type)).toEqual(["e#N/A", "e#N/A"]);
   expect(rows("SORT(B1:B3,1,1)").map((r: any[]) => r[0].value)).toEqual([2, "a", "A"]);
-  expect(rows("SORT(C1:C3,1,1)").map((r: any[]) => r[0].value)).toEqual([0, 0, 1]);
+  expect(rows("SORT(C1:C3,1,1)")).toEqual([
+    [{ type: "n", value: 1 }],
+    [{ type: "b", value: 0 }],
+    [{ type: "b", value: 0 }],
+  ]);
+});
+
+test("SORT and SORTBY keep blanks last and distinguish a logical from a number", async () => {
+  const SC = await loadSocialCalc();
+  const sheet = new SC.Sheet();
+  await scheduleCommands(SC, sheet, [
+    "set E1 value n 5",
+    "set E2 value n 3",
+    "set E3 constant nl 1 TRUE",
+    "set E4 text t b",
+    "set E5 text t A",
+    "set E6 text t a",
+  ]);
+  for (const fn of ["SORT(E1:E8,1,", "SORTBY(E1:E8,E1:E8,"]) {
+    for (const direction of [1, -1]) {
+      const tokens = SC.Formula.ParseFormulaIntoTokens(`${fn}${direction})`);
+      const result = SC.Formula.evaluate_parsed_formula(tokens, sheet, true);
+      const values = result.value.cells.flat().map((cell: { value: unknown }) => cell.value);
+      expect(values).toEqual(
+        direction === 1 ? [3, 5, "A", "a", "b", 1, 0, 0] : [1, "b", "A", "a", 5, 3, 0, 0],
+      );
+    }
+  }
 });

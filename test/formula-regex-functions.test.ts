@@ -42,6 +42,31 @@ test("REGEXMATCH: invalid pattern is #VALUE!", async () => {
   expect(getVT("A1")).toBe("e#VALUE!");
 });
 
+test("all three regex functions refuse repeated groups before evaluating even a short match", async () => {
+  const { getVT } = await setup([
+    'set A1 formula REGEXMATCH("aa","(a+)+$")',
+    'set A2 formula REGEXEXTRACT("a","(a)*")',
+    'set A3 formula REGEXREPLACE("ab","(a|b)+","x")',
+    'set A4 formula REGEXMATCH("a","a{1}")',
+    'set A5 formula REGEXMATCH("x","(?=x)")',
+    'set A6 formula REGEXMATCH("aa","(a)\\1")',
+  ]);
+  for (const c of ["A1", "A2", "A3", "A4", "A5", "A6"]) expect(getVT(c), c).toBe("e#VALUE!");
+});
+
+test("regex work is limited by size and by the number of independent choices", async () => {
+  const { getVT, getDV } = await setup([
+    'set A1 formula REGEXMATCH("abc",REPT("a",257))',
+    'set A2 formula REGEXMATCH(REPT("a",100),"a+a+a+a+")',
+    'set A3 formula REGEXREPLACE(REPT("x",1024),"x",REPT("y",1024))',
+    'set A4 formula REGEXMATCH("a+b","a\\+b")',
+    'set A5 formula REGEXMATCH("a(b)","a\\(b\\)")',
+  ]);
+  for (const c of ["A1", "A2", "A3"]) expect(getVT(c), c).toBe("e#VALUE!");
+  expect(getDV("A4")).toBe(1);
+  expect(getDV("A5")).toBe(1);
+});
+
 test("REGEXMATCH: propagates an upstream error in text", async () => {
   const { getVT } = await setup(['set A1 formula REGEXMATCH(1/0,"x")']);
   expect(getVT("A1")).toBe("e#DIV/0!");

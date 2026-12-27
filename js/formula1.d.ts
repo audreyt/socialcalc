@@ -661,7 +661,7 @@ declare namespace SocialCalc {
     const TextBeforeAfterFunction: FormulaFunctionImpl;
     const SplitFunction: FormulaFunctionImpl;
     const TextSplitFunction: FormulaFunctionImpl;
-    function CompileRegex(pattern: string, flags: string): RegExp | null;
+    function CompileRegex(pattern: string, flags: string, textLength?: number): RegExp | null;
     function TranslateRegexReplacement(repl: string): string;
     const RegexMatchFunction: FormulaFunctionImpl;
     const RegexExtractFunction: FormulaFunctionImpl;

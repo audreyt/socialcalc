@@ -1584,6 +1584,24 @@ More comments yet to come...
     nontextvalueformat: 'valueformat',
     textvalueformat: 'valueformat',
   };
+  function releaseDerivedCell(sheet, child) {
+    const blank = new SocialCalc.Cell(child.coord);
+    let retain = false;
+    for (const key of Object.keys(child)) {
+      if (
+        child[key] &&
+        (SocialCalc.CellProperties[key] === 2 ||
+          key === 'comment' ||
+          key === 'validation' ||
+          key === 'readonly')
+      ) {
+        blank[key] = child[key];
+        retain = true;
+      }
+    }
+    if (retain) sheet.cells[child.coord] = blank;
+    else delete sheet.cells[child.coord];
+  }
   SC.ClearSpill = function (sheet, anchor) {
     var removed = false;
     var rows = anchor.spillrows || 0,
@@ -1595,7 +1613,7 @@ More comments yet to come...
         var coord = SocialCalc.crToCoord(cr.col + c, cr.row + r);
         var cell = sheet.cells[coord];
         if (cell && cell.spillowner === anchor.coord) {
-          delete sheet.cells[coord];
+          releaseDerivedCell(sheet, cell);
           removed = true;
         }
       }
@@ -1617,7 +1635,7 @@ More comments yet to come...
       var cell = sheet.cells[key];
       if (!cell) continue;
       if (cell.spillowner) {
-        delete sheet.cells[key];
+        releaseDerivedCell(sheet, cell);
         changed = true;
       } else if (cell.spillrows || cell.spillcols) {
         delete cell.spillrows;
@@ -1996,7 +2014,7 @@ More comments yet to come...
         if (r < av.rows && c < av.cols) continue;
         var stale = sheet.cells[SocialCalc.crToCoord(cr.col + c, cr.row + r)];
         if (stale && stale.spillowner === coord) {
-          delete sheet.cells[stale.coord];
+          releaseDerivedCell(sheet, stale);
           topologyChanged = true;
         }
       }
@@ -2009,7 +2027,7 @@ More comments yet to come...
             childcoord = SocialCalc.crToCoord(cr.col + cc, cr.row + rr);
           var child = sheet.cells[childcoord];
           if (!child || child.spillowner !== coord) {
-            child = new SocialCalc.Cell(childcoord);
+            if (!child) child = new SocialCalc.Cell(childcoord);
             topologyChanged = true;
           }
           child.datavalue = value.value;
@@ -2609,7 +2627,7 @@ More comments yet to come...
     'font',
     'layout',
   ];
-  SC.CreateSheetSave = function (sheetobj, range, canonicalize) {
+  SC.CreateSheetSave = function (sheetobj, range, canonicalize, clipboard = false) {
     var cell, cr1, cr2, row, col, coord, line, value, i, name;
     var result = [];
     var prange;
@@ -2647,6 +2665,18 @@ More comments yet to come...
             cell.pivotcols != null)
         ) {
           cell = Object.assign({}, cell);
+          if (clipboard && cell.spillowner) {
+            const owner = SocialCalc.coordToCr(cell.spillowner);
+            if (
+              owner.col >= cr1.col &&
+              owner.col <= cr2.col &&
+              owner.row >= cr1.row &&
+              owner.row <= cr2.row
+            ) {
+              cell.datatype = null;
+              delete cell.spillowner;
+            }
+          }
           if (cell.spillowner || cell.pivotowner || (cell.pivotrows && cell.datatype == null))
             cell.datatype = cell.valuetype && cell.valuetype.charAt(0) === 'n' ? 'v' : 't';
           delete cell.spillrows;
@@ -4235,7 +4265,7 @@ More comments yet to come...
             'loadclipboard',
             SocialCalc.encodeForSave(SocialCalc.Clipboard.clipboard),
           );
-        SocialCalc.Clipboard.clipboard = SocialCalc.CreateSheetSave(sheet, what);
+        SocialCalc.Clipboard.clipboard = SC.CreateSheetSave(sheet, what, false, true);
         break;
       case 'loadclipboard':
         rest = cmd.RestOfString();
@@ -10975,16 +11005,17 @@ More comments yet to come...
     return 0;
   }
   function pivotPrependClaim(claims, cell, intersects) {
-    var isForeign = Boolean(cell.spillowner || cell.pivotowner);
+    const isForeign = Boolean(cell.spillowner || cell.pivotowner);
+    const blank = cell.valuetype === 'b' && !cell.formula && !cell.readonly;
     return {
       $: 'Con',
       head: {
         $: 'ClaimInput',
         is_anchor: false,
-        is_blank: false,
+        is_blank: blank,
         is_same_owner: false,
         is_foreign_owner: isForeign,
-        has_user_content: !isForeign && !intersects,
+        has_user_content: !blank && !isForeign && !intersects,
         is_merged: intersects,
       },
       tail: claims,
@@ -11553,7 +11584,7 @@ More comments yet to come...
       for (c = 0; c < oldCols; c++) {
         if (r < rows && c < cols) continue;
         var stale = sheet.cells[SocialCalc.crToCoord(cr.col + c, cr.row + r)];
-        if (stale && stale.pivotowner === anchor) delete sheet.cells[stale.coord];
+        if (stale && stale.pivotowner === anchor) releaseDerivedCell(sheet, stale);
       }
     var anchorCell = sheet.GetAssuredCell(anchor);
     delete anchorCell.errors;
@@ -11568,7 +11599,7 @@ More comments yet to come...
         var value = grid[r][c];
         var childcoord = SocialCalc.crToCoord(cr.col + c, cr.row + r);
         var child = sheet.cells[childcoord];
-        if (!child || child.pivotowner !== anchor) child = new SocialCalc.Cell(childcoord);
+        if (!child) child = new SocialCalc.Cell(childcoord);
         child.datavalue = value.value;
         child.valuetype = value.type;
         if (value.type === 'e') child.errors = value.value;
@@ -11603,7 +11634,7 @@ More comments yet to come...
         var coord = SocialCalc.crToCoord(cr.col + c, cr.row + r);
         var cell = sheet.cells[coord];
         if (cell && cell.pivotowner === anchor) {
-          delete sheet.cells[coord];
+          releaseDerivedCell(sheet, cell);
           removed = true;
         }
       }
@@ -11624,7 +11655,7 @@ More comments yet to come...
       var cell = sheet.cells[key];
       if (!cell) continue;
       if (cell.pivotowner) {
-        delete sheet.cells[key];
+        releaseDerivedCell(sheet, cell);
         changed = true;
       } else if (cell.pivotrows || cell.pivotcols) {
         delete cell.pivotrows;
@@ -19136,14 +19167,36 @@ More comments yet to come...
       b: '|b:2|e*:2|',
     },
   };
+  const lambdaWork = new WeakMap();
+  const lambdaLimit = new RangeError('Lambda work limit');
+  function withLambdaBudget(sheet, run) {
+    if (lambdaWork.has(sheet)) return run();
+    lambdaWork.set(sheet, { remaining: 25e5 });
+    try {
+      return run();
+    } catch (error) {
+      if (error !== lambdaLimit) throw error;
+      delete sheet.checknamecirc;
+      return {
+        value: 0,
+        type: 'e#NUM!',
+        error: SocialCalc.Constants.s_calcerrnumericoverflow,
+      };
+    } finally {
+      lambdaWork.delete(sheet);
+    }
+  }
   FormulaMut.evaluate_parsed_formula = function (parseinfo, sheet, allowrangereturn) {
-    var result;
-    var scf = SocialCalc.Formula;
-    var revpolish;
-    var resolved = scf.ExtractSpecialForms(parseinfo, sheet, sheet.formulaScope || []);
-    revpolish = scf.ConvertInfixToPolish(resolved);
-    result = scf.EvaluatePolish(resolved, revpolish, sheet, allowrangereturn);
-    return result;
+    return withLambdaBudget(sheet, () => {
+      const scf = SocialCalc.Formula;
+      const resolved = scf.ExtractSpecialForms(parseinfo, sheet, sheet.formulaScope || []);
+      return scf.EvaluatePolish(
+        resolved,
+        scf.ConvertInfixToPolish(resolved),
+        sheet,
+        allowrangereturn,
+      );
+    });
   };
   function isValidLambdaParamName(text, ttype) {
     var scf = SocialCalc.Formula;
@@ -19200,6 +19253,14 @@ More comments yet to come...
   }
   FormulaMut.EvaluateFormulaTokens = function (tokens, sheet, scope, allowrangereturn) {
     var scf = SocialCalc.Formula;
+    const budget = lambdaWork.get(sheet);
+    if (!budget) {
+      return withLambdaBudget(sheet, () =>
+        scf.EvaluateFormulaTokens(tokens, sheet, scope, allowrangereturn),
+      );
+    }
+    budget.remaining -= 1 + Math.ceil(tokens.length * (1 + scope.length / 8));
+    if (budget.remaining < 0) throw lambdaLimit;
     var previousScope = sheet.formulaScope;
     sheet.formulaScope = scope;
     try {
@@ -19404,6 +19465,74 @@ More comments yet to come...
   };
   if (typeof SocialCalc.debug_log === 'undefined') SocialCalc.debug_log = [];
   SocialCalc.DebugLog = function (_logObject) {};
+  function evaluateRangePair(sheet, operator, pair) {
+    const F = SocialCalc.Formula;
+    const invalid = {
+      type: 'e#VALUE!',
+      value: 0,
+    };
+    let rows = 1;
+    let cols = 1;
+    const sources = [];
+    for (const part of pair) {
+      if (part.type !== 'range') {
+        sources.push(() => part);
+        continue;
+      }
+      const area = F.DecodeRangeParts(sheet, part.value);
+      if (!area || !(area.nrows * area.ncols <= F.SPILL_MAX_CELLS)) return invalid;
+      if (area.nrows * area.ncols > 1) {
+        if (rows * cols > 1 && (rows !== area.nrows || cols !== area.ncols)) return invalid;
+        rows = area.nrows;
+        cols = area.ncols;
+      }
+      const suffix = area.sheetname ? '!' + area.sheetname : '';
+      sources.push((r, c) => ({
+        type: 'coord',
+        value:
+          SocialCalc.crToCoord(
+            area.col1num + (area.ncols === 1 ? 0 : c),
+            area.row1num + (area.nrows === 1 ? 0 : r),
+          ) + suffix,
+      }));
+    }
+    const cells = [];
+    const token = (value) => ({
+      type: F.TokenType.special,
+      text: '',
+      opcode: 0,
+      specialValue: value,
+    });
+    let characters = 0;
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < cols; c++) {
+        const result = F.EvaluatePolish(
+          [...sources.map((get) => token(get(r, c))), operator],
+          [0, 1, 2],
+          sheet,
+        );
+        if (rows * cols === 1) return result;
+        if (typeof result.value === 'string') {
+          characters += result.value.length;
+          if (characters > 1e6) return invalid;
+        }
+        row.push({
+          type: result.type,
+          value: result.value,
+        });
+      }
+      cells.push(row);
+    }
+    return {
+      type: 'array',
+      value: {
+        rows,
+        cols,
+        cells,
+      },
+    };
+  }
   FormulaMut.EvaluatePolish = function (parseinfo, revpolish, sheet, allowrangereturn) {
     var scf = SocialCalc.Formula;
     var scc = SocialCalc.Constants;
@@ -19484,30 +19613,29 @@ More comments yet to come...
         if (operand.length <= 0) {
           return missingOperandError;
         }
-        if (
-          (operand[operand.length - 1].type == 'array' ||
-            (operand.length > 1 && operand[operand.length - 2].type == 'array')) &&
-          (ttext == 'M' ||
-            ttext == 'P' ||
-            ttext == '%' ||
-            ttext == '&' ||
-            ttext == '<' ||
-            ttext == 'L' ||
-            ttext == '=' ||
-            ttext == 'G' ||
-            ttext == '>' ||
-            ttext == 'N' ||
-            ttext == '+' ||
-            ttext == '-' ||
-            ttext == '*' ||
-            ttext == '/' ||
-            ttext == '^')
-        ) {
-          return {
-            value: 0,
-            type: 'e#VALUE!',
-            error: '',
-          };
+        if (ttext !== ':' && ttext !== '!') {
+          const unary = ttext === 'M' || ttext === 'P' || ttext === '%';
+          const first = operand.length - (unary ? 1 : 2);
+          for (let k = Math.max(0, first); k < operand.length; k++) {
+            if (operand[k].type === 'name') operand[k] = scf.LookupName(sheet, operand[k].value);
+            if (operand[k].type === 'array' || (unary && operand[k].type === 'range')) {
+              return {
+                value: 0,
+                type: 'e#VALUE!',
+                error: '#VALUE!',
+              };
+            }
+          }
+          if (
+            !unary &&
+            first >= 0 &&
+            (operand[first].type === 'range' || operand[first + 1].type === 'range')
+          ) {
+            const result = evaluateRangePair(sheet, prii, [operand[first], operand[first + 1]]);
+            operand.length = first;
+            operand.push(result);
+            continue;
+          }
         }
         if (ttext == 'M') {
           value1 = operand_as_number(sheet, operand);
@@ -22062,13 +22190,13 @@ More comments yet to come...
         }
         return -1;
       }
-      var pattern = new RegExp(scf.WildcardPatternToRegex(lookupvalue.value));
+      const patternText = scf.WildcardPatternToRegex(lookupvalue.value);
       for (var i = 0; i < length; i++) {
         var idx = searchMode == -1 ? length - 1 - i : i;
         var cell = cells[idx];
         if (cell.type.charAt(0) != 't') continue;
         var text = (cell.value + '').toLowerCase();
-        if (pattern.test(text)) return idx;
+        if (scf.CompileRegex(patternText, '', text.length)?.test(text)) return idx;
       }
       return -1;
     }
@@ -26467,10 +26595,9 @@ More comments yet to come...
         parameters.html[1] = operand_value[3] ? '' + operand_value[3] : '1';
         if (optionSource.length > 0) {
           var options = '<option>' + optionSource.join('</option><option>') + '</option>';
-          var optionRegExp = new RegExp('<option>' + operand_value[1], '');
           parameters.html[2] = options.replace(
-            optionRegExp,
-            '<option selected>' + operand_value[1],
+            '<option>' + operand_value[1],
+            () => '<option selected>' + operand_value[1],
           );
         }
         result = operand_value[1];
@@ -27624,11 +27751,10 @@ More comments yet to come...
           cond = value != basevalue.value;
           break;
         case 'regex':
-          try {
-            cond = value.search(new RegExp(basevalue.value)) != -1;
-          } catch {
-            cond = false;
-          }
+          cond =
+            SocialCalc.Formula.CompileRegex(String(basevalue.value), '', value.length)?.test(
+              value,
+            ) ?? false;
           break;
       }
     }
@@ -27670,6 +27796,11 @@ More comments yet to come...
       cells,
     };
   };
+  function compareSortKey(x, y, ascending) {
+    if (x.type === 'b' || y.type === 'b') return Number(x.type === 'b') - Number(y.type === 'b');
+    const result = SocialCalc.Formula.CompareTypedCells(x, y);
+    return ascending ? result : -result;
+  }
   FormulaMut.CompareTypedCells = function (x, y) {
     if (x.type.charAt(0) == 'e' || y.type.charAt(0) == 'e') {
       if (x.type.charAt(0) == 'e' && y.type.charAt(0) == 'e')
@@ -27677,6 +27808,7 @@ More comments yet to come...
       return x.type.charAt(0) == 'e' ? 1 : -1;
     }
     if (x.type == 'b' || y.type == 'b') return x.type == y.type ? 0 : x.type == 'b' ? -1 : 1;
+    if ((x.type === 'nl') !== (y.type === 'nl')) return x.type === 'nl' ? 1 : -1;
     if (x.type.charAt(0) == 'n' && y.type.charAt(0) == 'n')
       return Number(x.value) - Number(y.value);
     if (x.type.charAt(0) == 'n' || y.type.charAt(0) == 'n') return x.type.charAt(0) == 'n' ? -1 : 1;
@@ -27835,8 +27967,12 @@ More comments yet to come...
     });
     rows.sort(function (a, b) {
       for (var z = 0; z < sortKeys.length; z++) {
-        var result = scf.CompareTypedCells(a.row[sortKeys[z].col], b.row[sortKeys[z].col]);
-        if (result) return sortKeys[z].asc ? result : -result;
+        var result = compareSortKey(
+          a.row[sortKeys[z].col],
+          b.row[sortKeys[z].col],
+          sortKeys[z].asc,
+        );
+        if (result) return result;
       }
       return scf.StableTieCompare(0, a.index, b.index);
     });
@@ -28416,7 +28552,16 @@ More comments yet to come...
     '',
     'text',
   ];
-  FormulaMut.CompileRegex = function (pattern, flags) {
+  FormulaMut.CompileRegex = function (pattern, flags, textLength = 0) {
+    if (pattern.length > 256 || /\\[1-9k]/.test(pattern)) return null;
+    const syntax = pattern.replace(/\\[\s\S]/g, '_');
+    if (/\(\?|\)[*+]|[|{}]/.test(syntax)) return null;
+    let paths = (textLength + 1) * (pattern.length + 1);
+    for (const ch of syntax) {
+      if (ch === '*' || ch === '+') paths *= textLength + 1;
+      if (ch === '?') paths *= 2;
+    }
+    if (paths > 4e6) return null;
     try {
       return new RegExp(pattern, flags);
     } catch {
@@ -28468,7 +28613,7 @@ More comments yet to come...
       });
       return;
     }
-    var re = scf.CompileRegex(patOp.value, '');
+    var re = scf.CompileRegex(patOp.value, '', textOp.value.length);
     if (!re) {
       operand.push({
         type: 'e#VALUE!',
@@ -28499,7 +28644,7 @@ More comments yet to come...
       });
       return;
     }
-    var re = scf.CompileRegex(patOp.value, '');
+    var re = scf.CompileRegex(patOp.value, '', textOp.value.length);
     if (!re) {
       operand.push({
         type: 'e#VALUE!',
@@ -28562,7 +28707,14 @@ More comments yet to come...
       });
       return;
     }
-    var re = scf.CompileRegex(patOp.value, 'g');
+    if ((textOp.value.length + 1) * (replOp.value.length + 1) > 1e6) {
+      operand.push({
+        type: 'e#VALUE!',
+        value: 0,
+      });
+      return;
+    }
+    var re = scf.CompileRegex(patOp.value, 'g', textOp.value.length);
     if (!re) {
       operand.push({
         type: 'e#VALUE!',
@@ -28886,8 +29038,8 @@ More comments yet to come...
           var keyArr = byArrays[k];
           var xk = byColumnSort ? keyArr.cells[0][a.index] : keyArr.cells[a.index][0];
           var yk = byColumnSort ? keyArr.cells[0][b.index] : keyArr.cells[b.index][0];
-          var result = scf.CompareTypedCells(xk, yk);
-          if (result) return orders[k] > 0 ? result : -result;
+          var result = compareSortKey(xk, yk, orders[k] > 0);
+          if (result) return result;
         }
         return scf.StableTieCompare(0, a.index, b.index);
       });

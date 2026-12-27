@@ -273,10 +273,16 @@ describe("SpillPivotKernel shipping host guards and collision integration", () =
     };
     expect(SC.MaterializeSpill(sheet, "C1", arr)).toBeNull();
 
-    // Compatibility: existing blank formatted cell still blocks a spill.
+    // Presentation is not content. The value is temporary, the style is not.
     const sheetBlank = new SC.Sheet();
     await scheduleCommands(SC, sheetBlank, ["set D1 bgcolor #eeeeee"]);
-    expect(SC.MaterializeSpill(sheetBlank, "C1", arr)).toBeNull();
+    const bgcolor = sheetBlank.cells.D1.bgcolor;
+    expect(bgcolor).toBeTruthy();
+    expect(SC.MaterializeSpill(sheetBlank, "C1", arr)).toEqual({ type: "n", value: 1 });
+    expect(sheetBlank.cells.D1).toMatchObject({ bgcolor, spillowner: "C1", datavalue: 2 });
+    SC.ClearSpill(sheetBlank, sheetBlank.cells.C1);
+    expect(sheetBlank.cells.D1).toMatchObject({ bgcolor, valuetype: "b", datavalue: "" });
+    expect(sheetBlank.cells.D1.spillowner).toBeUndefined();
 
     // Pivot collision against a foreign spill cell fails with #PIVOT!.
     const sheetPivot = new SC.Sheet();

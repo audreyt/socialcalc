@@ -272,6 +272,26 @@ SC.CellPropertiesTable = {
   textvalueformat: "valueformat",
 };
 
+// Spills and pivots borrow a blank position, not its formatting or metadata.
+function releaseDerivedCell(sheet: SocialCalc.Sheet, child: SocialCalc.Cell) {
+  const blank = new SocialCalc.Cell(child.coord);
+  let retain = false;
+  for (const key of Object.keys(child)) {
+    if (
+      child[key] &&
+      (SocialCalc.CellProperties[key] === 2 ||
+        key === "comment" ||
+        key === "validation" ||
+        key === "readonly")
+    ) {
+      blank[key] = child[key];
+      retain = true;
+    }
+  }
+  if (retain) sheet.cells[child.coord] = blank;
+  else delete sheet.cells[child.coord];
+}
+
 SC.ClearSpill = function (sheet: any, anchor: any) {
   var removed = false;
   var rows = anchor.spillrows || 0,
@@ -283,7 +303,7 @@ SC.ClearSpill = function (sheet: any, anchor: any) {
       var coord = SocialCalc.crToCoord(cr.col + c, cr.row + r);
       var cell = sheet.cells[coord];
       if (cell && cell.spillowner === anchor.coord) {
-        delete sheet.cells[coord];
+        releaseDerivedCell(sheet, cell);
         removed = true;
       }
     }
@@ -304,7 +324,7 @@ SC.ClearAllDerivedSpills = function (sheet: any) {
     var cell = sheet.cells[key];
     if (!cell) continue;
     if (cell.spillowner) {
-      delete sheet.cells[key];
+      releaseDerivedCell(sheet, cell);
       changed = true;
     } else if (cell.spillrows || cell.spillcols) {
       delete cell.spillrows;
@@ -772,7 +792,7 @@ SC.MaterializeSpill = function (sheet: any, coord: any, eresult: any) {
       if (r < av.rows && c < av.cols) continue;
       var stale = sheet.cells[SocialCalc.crToCoord(cr.col + c, cr.row + r)];
       if (stale && stale.spillowner === coord) {
-        delete sheet.cells[stale.coord];
+        releaseDerivedCell(sheet, stale);
         topologyChanged = true;
       }
     }
@@ -785,7 +805,7 @@ SC.MaterializeSpill = function (sheet: any, coord: any, eresult: any) {
           childcoord = SocialCalc.crToCoord(cr.col + cc, cr.row + rr);
         var child = sheet.cells[childcoord];
         if (!child || child.spillowner !== coord) {
-          child = new SocialCalc.Cell(childcoord);
+          if (!child) child = new SocialCalc.Cell(childcoord);
           topologyChanged = true;
         }
         child.datavalue = value.value;
@@ -1597,7 +1617,7 @@ SC.sheetfieldsxlatxlt = [
 //
 
 /** @param {any} sheetobj @param {any} range @param {any} canonicalize */
-SC.CreateSheetSave = function (sheetobj: any, range: any, canonicalize: any) {
+SC.CreateSheetSave = function (sheetobj: any, range: any, canonicalize: any, clipboard = false) {
   var cell, cr1, cr2, row, col, coord, line, value, i, name;
   var result = [];
 
@@ -1631,6 +1651,20 @@ SC.CreateSheetSave = function (sheetobj: any, range: any, canonicalize: any) {
           cell.pivotcols != null)
       ) {
         cell = Object.assign({}, cell);
+        // A copied anchor will compute its own children in the destination.
+        // Keep ordinary range exports and copies of just children scalar.
+        if (clipboard && cell.spillowner) {
+          const owner = SocialCalc.coordToCr(cell.spillowner);
+          if (
+            owner.col >= cr1.col &&
+            owner.col <= cr2.col &&
+            owner.row >= cr1.row &&
+            owner.row <= cr2.row
+          ) {
+            cell.datatype = null;
+            delete cell.spillowner;
+          }
+        }
         if (cell.spillowner || cell.pivotowner || (cell.pivotrows && cell.datatype == null))
           cell.datatype = cell.valuetype && cell.valuetype.charAt(0) === "n" ? "v" : "t";
         delete cell.spillrows;
@@ -3622,7 +3656,7 @@ SC.ExecuteSheetCommand = function (sheet: any, cmd: any, saveundo: any) {
       rest = cmd.RestOfString();
       if (saveundo)
         changes.AddUndo("loadclipboard", SocialCalc.encodeForSave(SocialCalc.Clipboard.clipboard));
-      SocialCalc.Clipboard.clipboard = SocialCalc.CreateSheetSave(sheet, what);
+      SocialCalc.Clipboard.clipboard = SC.CreateSheetSave(sheet, what, false, true);
       break;
 
     case "loadclipboard":
