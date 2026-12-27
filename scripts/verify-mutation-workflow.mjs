@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // @ts-nocheck
-// Static, deterministic release-safety assertions for the reusable mutation
-// workflow and its release.yml caller. This never executes GitHub Actions or
-// Stryker; it proves the source/config contracts that make a release fail
-// closed when a matrix leg, artifact, baseline, or score is missing.
+// Static contracts for PR, scheduled, dispatched and reusable mutation runs.
+// Every full run must reach the same whole-module evidence gate, including
+// the release.yml caller. This does not execute GitHub Actions or Stryker.
 
 import { readFileSync, existsSync } from "node:fs";
 import { strict as assert } from "node:assert";
@@ -22,7 +21,7 @@ const release = readFileSync(releasePath, "utf8");
 
 function jobIf(source, job) {
   const match = source.match(
-    new RegExp(`^  ${job}:\\n(?:.*\\n)*?    if: >-\\n((?:      .*\\n)+)`, "m"),
+    new RegExp(`^  ${job}:\\n(?:    .*\\n)*?    if: >-\\n((?:      .*\\n)+)`, "m"),
   );
   assert(match, `${job} must have a multiline if expression`);
   return match[1]
@@ -33,33 +32,46 @@ function jobIf(source, job) {
 
 const criticalIf = jobIf(mutation, "critical");
 const discoverIf = jobIf(mutation, "mutate-discover");
-const releaseIf = mutation.match(/^  release-gate:\n(?:.*\n)*?    if: (.+)$/m)?.[1];
-assert(releaseIf, "release-gate must have an if expression");
+const aggregateIf = jobIf(mutation, "release-gate");
 
-// A called workflow inherits the caller's event_name. Model release.yml's
-// tag-push caller explicitly: inputs.scope=full and enforce_release=true.
-const releaseCaller = { eventName: "push", scope: "full", enforceRelease: true };
+// Compare the actual job expressions, not a separate model of the caller.
+// PRs have no scope input. A reusable call inherits its caller's event, so
+// full dispatches and full calls both select the matrix by explicit scope.
+assert.equal(criticalIf, "github.event_name == 'pull_request' || inputs.scope == 'critical'");
+assert.equal(discoverIf, "github.event_name == 'schedule' || inputs.scope == 'full'");
 assert.equal(
-  releaseCaller.eventName === "pull_request" || releaseCaller.scope === "critical",
-  false,
+  aggregateIf,
+  `always() && (${discoverIf} || inputs.enforce_release == true)`,
+  "every full matrix must aggregate even after failure; enforced callers cannot skip evidence",
 );
-assert.equal(releaseCaller.eventName === "schedule" || releaseCaller.scope === "full", true);
-assert.equal(releaseCaller.enforceRelease === true, true);
-assert.match(criticalIf, /inputs\.scope == 'critical'/);
-assert.doesNotMatch(criticalIf, /event_name == 'workflow_call'/);
-assert.match(discoverIf, /inputs\.scope == 'full'/);
-assert.doesNotMatch(discoverIf, /event_name == 'workflow_call'/);
-assert.match(releaseIf, /always\(\) && inputs\.enforce_release == true/);
-assert.doesNotMatch(releaseIf, /event_name == 'workflow_call'/);
+assert.match(mutation, /^  schedule:\n(?:    #.*\n)*    - cron: /m);
+for (const trigger of ["workflow_dispatch", "workflow_call"]) {
+  const inputs = mutation.match(new RegExp(`^  ${trigger}:\\n((?:    .*\\n)+)`, "m"))?.[1];
+  assert(inputs, `missing ${trigger} inputs`);
+  assert.match(inputs, /^      scope:\n(?:        .*\n)*?        default: full$/m);
+  if (trigger === "workflow_dispatch") {
+    assert.match(inputs, /^        options:\n          - full\n          - critical$/m);
+  } else {
+    assert.match(
+      inputs,
+      /^      enforce_release:\n        description: .*\n        type: boolean\n        default: false$/m,
+    );
+  }
+}
 
 // The release call is the only tag trigger. A distinct literal concurrency
 // prefix prevents the reusable workflow from deadlocking behind its caller.
 assert.doesNotMatch(mutation, /^push:\s*$/m);
 assert.doesNotMatch(mutation, /^\s+tags:\s*v\*/m);
 assert.match(mutation, /^  group: mutation-\$\{\{ github\.ref \}\}$/m);
+const caller = release.match(/^  mutation:\n(?:    .*\n)+/m)?.[0];
+assert(caller, "release must call the reusable mutation workflow");
+assert.match(caller, /^    name: full mutation testing$/m);
+assert.match(caller, /^    if: github\.ref_type == 'tag'$/m);
 assert.match(
-  release,
-  /^\s+mutation:\n\s+name: full mutation testing\n\s+if: github\.ref_type == 'tag'\n\s+uses: \.\/\.github\/workflows\/mutation\.yml\n\s+with:\n\s+scope: full\n\s+enforce_release: true/m,
+  caller,
+  /^    uses: \.\/\.github\/workflows\/mutation\.yml\n    with:\n      scope: full\n      enforce_release: true\n    needs: candidate$/m,
+  "the candidate must precede an enforced full mutation run",
 );
 
 assert.equal(
@@ -92,7 +104,17 @@ for (const file of ALL_MUTATE_FILES) {
 // modules that exist in ALL_MUTATE_FILES.
 const legs = mutationMatrixLegs();
 const shardedModules = Object.keys(MUTATION_SHARDS);
-assert.ok(shardedModules.length >= 1, "expected at least one sharded module");
+assert.deepEqual(
+  Object.fromEntries(shardedModules.map((file) => [file, MUTATION_SHARDS[file].length])),
+  {
+    "js/socialcalc-3.ts": 8,
+    "js/socialcalctableeditor.ts": 4,
+    "js/socialcalcspreadsheetcontrol.ts": 2,
+    "js/socialcalcconstants.ts": 2,
+    "js/formula1.ts": 2,
+  },
+  "unexpected release shard topology",
+);
 for (const file of shardedModules) {
   assert.ok(ALL_MUTATE_FILES.includes(file), `shard target not in ALL_MUTATE_FILES: ${file}`);
   const text = readFileSync(file, "utf8");
@@ -107,60 +129,72 @@ assert.equal(
   ALL_MUTATE_FILES.length + extraShardLegs,
   "matrix legs must equal modules plus extra shards",
 );
-assert.ok(
-  legs.length <= 20,
-  `matrix legs ${legs.length} must stay within GitHub's 20 concurrent-job soft limit`,
-);
-assert.ok(
-  legs.some((l) => l.slug === "formula1-shard-1" && l.range === "1-7073"),
-  "formula1 shard-1 leg missing or wrong range",
-);
-assert.ok(
-  legs.some((l) => l.slug === "formula1-shard-2" && l.range === "7074-14064"),
-  "formula1 shard-2 leg missing or wrong range",
-);
-assert.ok(
-  legs.some((l) => l.slug === "socialcalc-3-shard-1" && l.range === "1-3858"),
-  "socialcalc-3 shard-1 leg missing or wrong range",
-);
-assert.ok(
-  legs.some((l) => l.slug === "socialcalc-3-shard-3" && l.range === "7829-11084"),
-  "socialcalc-3 shard-3 leg missing or wrong range",
-);
-assert.ok(
-  !legs.some((l) => l.file === "js/formula1.ts" && !l.shard),
-  "formula1 must not also emit an unsharded leg",
-);
+assert.equal(new Set(legs.map((leg) => leg.slug)).size, legs.length, "duplicate artifact slug");
+for (const file of ALL_MUTATE_FILES) {
+  const base = file.slice(3, -3);
+  const byFile = legs.filter((leg) => leg.file === file);
+  const specs = MUTATION_SHARDS[file];
+  const expected = specs
+    ? specs.map(({ shard, startLine, endLine }) => ({
+        file,
+        slug: `${base}-shard-${shard}`,
+        shard: String(shard),
+        range: `${startLine}-${endLine}`,
+      }))
+    : [{ file, slug: base, shard: "", range: "" }];
+  assert.deepEqual(
+    byFile.sort((a, b) => Number(a.shard) - Number(b.shard)),
+    expected,
+    file,
+  );
+}
+assert.equal(legs[0].slug, "socialcalc-3-shard-7", "schedule the longest estimated leg first");
 
 // The discover output feeds a fail-fast-disabled matrix, and every leg uploads
 // its own JSON under the exact directory consumed by release-gate.
 assert.match(mutation, /outputs:\n\s+files: \$\{\{ steps\.list\.outputs\.files \}\}/);
 assert.match(mutation, /mutationMatrixLegs\(\)/);
+assert.match(mutation, /vp exec node scripts\/mutation-shard-parity\.mjs\n/);
 assert.match(
   mutation,
   /matrix:\n\s+leg: \$\{\{ fromJson\(needs\.mutate-discover\.outputs\.files\) \}\}/,
 );
 assert.match(
   mutation,
-  /mutate-full:\n\s+name:.*\n\s+needs: mutate-discover\n\s+strategy:\n\s+fail-fast: false/,
+  /mutate-full:\n    name: mutation \(full scope, \$\{\{ matrix\.leg\.slug \}\}\)\n    needs: mutate-discover\n    strategy:\n      fail-fast: false\n      max-parallel: 20\n      matrix:/,
 );
-assert.match(mutation, /name: mutation-report-\$\{\{ steps\.meta\.outputs\.slug \}\}/);
+assert.match(
+  mutation,
+  /^          name: mutation-report-\$\{\{ github\.run_attempt \}\}-critical$/m,
+);
+assert.match(
+  mutation,
+  /^          name: mutation-report-\$\{\{ github\.run_attempt \}\}-\$\{\{ steps\.meta\.outputs\.slug \}\}$/m,
+);
 assert.match(mutation, /path: reports\/mutation\/\$\{\{ steps\.meta\.outputs\.slug \}\}\//);
 assert.match(mutation, /MUTATE_SHARD: \$\{\{ matrix\.leg\.shard \}\}/);
 assert.match(mutation, /MUTATE_SHARD_RANGE: \$\{\{ matrix\.leg\.range \}\}/);
 assert.match(mutation, /MUTATE_TARGET: \$\{\{ matrix\.leg\.file \}\}/);
 assert.match(mutation, /timeout-minutes: 360/);
 assert.match(mutation, /if-no-files-found: warn/);
-assert.match(mutation, /release-gate:\n\s+name: mutation \(release gate/);
-assert.match(mutation, /release-gate:[\s\S]*?\n\s+needs: mutate-full\n/);
-assert.match(mutation, /if: always\(\) && inputs\.enforce_release == true/);
-assert.match(mutation, /pattern: mutation-report-\*/);
-assert.match(mutation, /path: artifacts/);
-assert.match(mutation, /run: vp run mutate:release-gate/);
+assert.match(
+  mutation,
+  /^  release-gate:\n    name: mutation \(release gate — all 16 modules enforced\)\n    needs: mutate-full$/m,
+);
+assert.match(
+  mutation,
+  /^          pattern: mutation-report-\$\{\{ github\.run_attempt \}\}-\*\n          path: artifacts$/m,
+);
+assert.match(mutation, /^          merge-multiple: false$/m);
+assert.match(
+  mutation,
+  /^          MUTATION_ARTIFACT_PREFIX: mutation-report-\$\{\{ github\.run_attempt \}\}-\n        run: vp run mutate:release-gate$/m,
+);
 const gate = readFileSync("scripts/mutate-release-gate.mjs", "utf8");
 assert.match(gate, /export function validMeasuredBaseline/);
 assert.match(gate, /GITHUB_ACTIONS === "true"/);
-assert.match(gate, /if \(isCI\) return null/);
+assert.match(gate, /if \(isCI \|\| artifactPrefix !== "mutation-report-"\) return null/);
+assert.match(gate, /process\.env\.GITHUB_RUN_ATTEMPT/);
 assert.match(gate, /invalid mutation report shape/);
 assert.match(gate, /mutation report contains no mutants/);
 assert.match(gate, /no fresh report found/);
@@ -174,6 +208,8 @@ assert.match(gate, /has unrecognized status/);
 assert.match(gate, /STRYKER_MUTANT_STATUSES/);
 assert.match(gate, /missing shard report/);
 assert.match(gate, /overlapping mutant locus/);
+assert.match(gate, /await evaluateRelease\(ALL_MUTATE_FILES,/);
+assert.match(gate, /await verifyModuleEvidence\(/);
 
 // Third-party actions are immutable commit-SHA references in both workflows.
 // Local reusable workflow calls (`./.github/workflows/...`) are not third-party
@@ -187,5 +223,5 @@ for (const source of [mutation, release]) {
 }
 
 console.log(
-  `mutation/release workflow contracts: 16 modules, ${legs.length} matrix legs (shards for ${shardedModules.join(", ")}), fail-closed matrix/artifacts/baselines, caller context, pins, and deadlock-safe concurrency verified`,
+  `mutation/release workflow contracts: 16 modules, ${legs.length} matrix legs (shards for ${shardedModules.join(", ")}), PR critical scope, scheduled/dispatched/called full aggregation, enforced release, artifacts, baselines, pins and concurrency verified`,
 );

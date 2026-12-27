@@ -156,3 +156,30 @@ describe("lemma/lambda-scope vs shipping FormulaParseMut", () => {
     expect(arr.type).toBe("array");
   });
 });
+
+describe("Shipping LET/LAMBDA scope and rectangle boundaries", () => {
+  test("ResolveScopeIndex ignores inherited matches beyond the active frames", async () => {
+    const SC: typeof SocialCalc = await loadSocialCalc();
+    const matches = [true, true, false];
+    // An inherited index is not an extra frame on this array's scope stack.
+    Object.setPrototypeOf(matches, [...matches, true]);
+    expect(SC.Formula.ResolveScopeIndex(matches)).toBe(1);
+  });
+
+  test.each([
+    [4, 3],
+    [2, 4],
+  ])("ShapesMatch rejects 2x3 versus %ix%i when only one dimension agrees", async (rows, cols) => {
+    const SC: typeof SocialCalc = await loadSocialCalc();
+    expect(SC.Formula.ShapesMatch(2, 3, rows, cols)).toBe(false);
+  });
+
+  test.each([
+    [Infinity, Infinity],
+    [Infinity, 3],
+    [2, Infinity],
+  ])("IsValidRectShape rejects an unbounded %s x %s rectangle", async (rows, cols) => {
+    const SC: typeof SocialCalc = await loadSocialCalc();
+    expect(SC.Formula.IsValidRectShape(rows, cols)).toBe(false);
+  });
+});

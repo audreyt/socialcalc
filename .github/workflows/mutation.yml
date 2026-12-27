@@ -5,7 +5,7 @@ name: Mutation
 #
 # - critical (MUTATE_SCOPE=critical): 3 release-critical modules (pure
 #   formula lexer/parser/operand-stack/reference algebra: formula-parse.ts,
-#   formula-operand.ts, formula-ref.ts) against a deterministic 23-file test
+#   formula-operand.ts, formula-ref.ts) against a deterministic owned test
 #   subset, in one process. socialcalcconstants.ts is deliberately NOT in
 #   this set (see stryker.config.mjs's CRITICAL_FILES comment) and stays
 #   covered only by the full 16-module per-file matrix below. Small and fast
@@ -13,7 +13,7 @@ name: Mutation
 #   actual run (see stryker.config.mjs's CRITICAL_BREAK_THRESHOLD comment),
 #   not guessed.
 # - full (MUTATE_TARGET set per leg): all 16 shipping modules, gated
-#   individually as a GitHub Actions matrix — one job per module, each
+#   individually as a GitHub Actions matrix — one job per module or shard, each
 #   mutating only that module against the exact test subset
 #   stryker-file.mjs's `testsByFile` maps to it, not the whole suite. This
 #   is comprehensive (every module gated), attributable, and bounded: runtime
@@ -22,37 +22,18 @@ name: Mutation
 #   are re-evaluated per mutant. `mutate-discover` derives the matrix directly
 #   from stryker-file.mjs's ALL_MUTATE_FILES (never hand-duplicated here, so a
 #   module can't be silently dropped from the gate); `mutate-full` runs
-#   each leg with fail-fast disabled so every module's report uploads
-#   regardless of any other module's outcome. Each leg's break threshold
-#   comes from stryker-mutation-baseline.json: a module with no measured
-#   baseline yet runs report-only (thresholds.break: null — Stryker can't
-#   fail a build on a number nobody measured, and 80 is never used as a
-#   stand-in for evidence).
+#   each leg with fail-fast disabled so every leg can upload its report.
+#   Shard scores have no individual break threshold. Every full invocation
+#   runs `release-gate` to merge shards and enforce the measured floor and
+#   minimum mutant count for each of the 16 complete modules. Missing reports,
+#   incomplete evidence and unmeasured baselines fail the run.
 #
-# There is deliberately NO `push: tags: v*` trigger here. This workflow does
-# not run standalone against a release tag — it is invoked by release.yml
-# (see "Required release.yml wiring" below) as a `workflow_call` reusable
-# workflow with `enforce_release: true`, so mutation evidence and the
-# release pipeline share one run instead of racing as two independent
-# workflows (a standalone tag-push job here could pass or still be running
-# while release.yml's publish job proceeds on its own schedule — invoking
-# this workflow as a required job of release.yml's own DAG is the only way
-# to make `needs:` actually block publish on it).
+# There is deliberately NO `push: tags: v*` trigger here. release.yml calls
+# this reusable workflow so the candidate and its mutation evidence share
+# one run. Scheduled and standalone full runs use the same evidence check
+# but cannot supply reports to another run or attempt.
 #
-# `release-gate` runs after the matrix, only when this workflow is CALLED
-# with `enforce_release: true` (i.e. from release.yml's release path, never
-# from a bare PR/schedule/manual-dispatch run of this workflow). It
-# downloads every module's fresh report and hard-fails unless ALL 16
-# modules have both a fresh report AND a stryker-mutation-baseline.json
-# entry that's actually `measured: true` with a passing score —
-# scripts/mutate-release-gate.mjs is the same check `vp run
-# mutate:release-gate` runs locally. All 16 modules in the registry are now
-# `measured: true`, so release-gate enforces both a fresh per-module report
-# and each module's passing threshold on any enforced release call.
-#
-# release.yml wiring: applied. release.yml's own `mutation` job (same job
-# name, so `package`/`publish`'s existing `needs: [..., mutation, ...]`
-# lists required no change) calls this file as a local reusable workflow:
+# release.yml's required mutation job calls this file after candidate validation:
 #
 #   mutation:
 #     name: full mutation testing
@@ -61,6 +42,7 @@ name: Mutation
 #     with:
 #       scope: full
 #       enforce_release: true
+#     needs: candidate
 #     permissions:
 #       contents: read
 #
@@ -88,7 +70,7 @@ on:
         type: string
         default: full
       enforce_release:
-        description: "Run release-gate: hard-fail unless all 16 modules have a measured, passing baseline"
+        description: "Require full evidence even if the caller misconfigures scope; full runs always enforce it"
         type: boolean
         default: false
 
@@ -164,7 +146,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mutation-report-critical
+          name: mutation-report-${{ github.run_attempt }}-critical
           path: reports/mutation/critical/
           retention-days: 14
           if-no-files-found: warn
@@ -172,7 +154,7 @@ jobs:
   # Derives the full-scope matrix from stryker-file.mjs's ALL_MUTATE_FILES
   # (itself derived from testsByFile's own keys) so the matrix and the
   # test-ownership mapping can never drift apart — every module Stryker
-  # knows how to test gets its own gated leg below, none silently dropped.
+  # knows how to test gets one or more legs and a whole-module gate.
   mutate-discover:
     name: mutation (full scope, discover modules)
     # Same fix as `critical` above: gate on `inputs.scope` directly instead
@@ -197,6 +179,19 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@e1609b468742ba9232ce5e12b3a77bdf14495277 # v1.1.0
+        with:
+          cache: true
+
+      - name: Install dependencies
+        run: vp install --frozen-lockfile
+
+      - name: Verify workflow and exact unsharded mutant identities before fan-out
+        run: |
+          vp run test:mutation-workflow
+          vp exec node scripts/mutation-shard-parity.mjs
+
       - name: List mutation matrix legs
         id: list
         run: |
@@ -210,14 +205,15 @@ jobs:
           echo "files=$FILES" >> "$GITHUB_OUTPUT"
 
   # Comprehensive gate: one job per matrix leg (module, or module shard).
-  # Sharded modules (formula1.ts, socialcalc-3.ts) run complementary line
-  # ranges in parallel; release-gate merges their reports. fail-fast disabled
+  # Longer estimated legs come first; cap simultaneous jobs, not total legs.
+  # release-gate merges complementary ranges per module. fail-fast disabled
   # so every leg uploads evidence. timeout-minutes is GitHub's hard 6h cap.
   mutate-full:
     name: mutation (full scope, ${{ matrix.leg.slug }})
     needs: mutate-discover
     strategy:
       fail-fast: false
+      max-parallel: 20
       matrix:
         leg: ${{ fromJson(needs.mutate-discover.outputs.files) }}
     runs-on: ubuntu-latest
@@ -257,36 +253,21 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mutation-report-${{ steps.meta.outputs.slug }}
+          name: mutation-report-${{ github.run_attempt }}-${{ steps.meta.outputs.slug }}
           path: reports/mutation/${{ steps.meta.outputs.slug }}/
           retention-days: 30
           if-no-files-found: warn
 
-  # Refuses to pass unless EVERY module in ALL_MUTATE_FILES has both a fresh
-  # report from this run's mutate-full matrix AND a registry entry in
-  # stryker-mutation-baseline.json that is actually `measured: true` with a
-  # passing score (scripts/mutate-release-gate.mjs). Runs after the matrix
-  # regardless of any individual leg's outcome (if: always()) so it always
-  # gives the full, honest picture of what's missing/measured/regressed —
-  # but ONLY when this workflow was called with `enforce_release: true`
-  # (i.e. from release.yml's release path — see the header comment's
-  # "Required release.yml wiring"), never on a bare PR/schedule/manual run.
-  # All 16 registry modules are `measured: true`, so this job enforces each
-  # module's measured baseline threshold and required fresh report in release
-  # runs.
+  # Match full discovery even after failed or skipped dependencies. An
+  # enforced caller must also reach the gate if it supplied the wrong scope:
+  # missing full evidence is a failure, not a successful skipped job.
   release-gate:
     name: mutation (release gate — all 16 modules enforced)
     needs: mutate-full
-    # `inputs.enforce_release` alone is enough to scope this to a real
-    # workflow_call with `enforce_release: true`: that input only exists
-    # under `on: workflow_call: inputs:` (workflow_dispatch has no such
-    # input), so it's null — and `null == true` is false — on every
-    # standalone PR/schedule/manual-dispatch run. The old
-    # `github.event_name == 'workflow_call'` conjunct never matched (see
-    # `critical`'s comment above) and made this condition permanently false,
-    # which would have silently skipped the release gate on every real
-    # release call — the release-blocking half of the same bug.
-    if: always() && inputs.enforce_release == true
+    if: >-
+      always() && (github.event_name == 'schedule' ||
+      inputs.scope == 'full' ||
+      inputs.enforce_release == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -307,11 +288,14 @@ jobs:
       - name: Download all mutation reports
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          pattern: mutation-report-*
+          # A partial rerun must not borrow any earlier attempt's passing leg.
+          pattern: mutation-report-${{ github.run_attempt }}-*
           path: artifacts
-          # Keep each artifact in artifacts/mutation-report-<slug>/ so the
-          # release gate can prove all 16 independently downloaded reports.
+          # Keep each artifact in artifacts/mutation-report-<attempt>-<slug>/ so the
+          # release gate can prove every independently downloaded leg.
           merge-multiple: false
 
       - name: Verify every shipping module has a measured, passing baseline
+        env:
+          MUTATION_ARTIFACT_PREFIX: mutation-report-${{ github.run_attempt }}-
         run: vp run mutate:release-gate

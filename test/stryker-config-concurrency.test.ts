@@ -188,10 +188,10 @@ describe("stryker.config.mjs hybrid runner", () => {
     expect(config.htmlReporter.fileName).toBe("reports/mutation/formula1-partial/index.html");
     expect(config.jsonReporter.fileName).toBe("reports/mutation/formula1-partial/mutation.json");
     expect(config.incrementalFile).toBe(
-      ".stryker-tmp/incremental-formula1-partial-100-220-build-once-v1.json",
+      ".stryker-tmp/incremental-formula1-partial-100-220-timing-sequencer-v2.json",
     );
     expect(otherRange.incrementalFile).toBe(
-      ".stryker-tmp/incremental-formula1-partial-221-240-build-once-v1.json",
+      ".stryker-tmp/incremental-formula1-partial-221-240-timing-sequencer-v2.json",
     );
     expect(otherRange.incrementalFile).not.toBe(config.incrementalFile);
   });
@@ -200,15 +200,15 @@ describe("stryker.config.mjs hybrid runner", () => {
     const { config } = await loadConfig({
       MUTATE_TARGET: "js/formula1.ts",
       MUTATE_SHARD: "1",
-      MUTATE_SHARD_RANGE: "1-7073",
+      MUTATE_SHARD_RANGE: "1-7091",
     });
-    expect(config.mutate).toEqual(["js/formula1.ts:1-7073"]);
+    expect(config.mutate).toEqual(["js/formula1.ts:1-7091"]);
     expect(config.testRunner).toBe("vitest");
     expect(config.thresholds.break).toBeNull();
     expect(config.htmlReporter.fileName).toBe("reports/mutation/formula1-shard-1/index.html");
     expect(config.jsonReporter.fileName).toBe("reports/mutation/formula1-shard-1/mutation.json");
     expect(config.incrementalFile).toBe(
-      ".stryker-tmp/incremental-formula1-shard-1-build-once-v1.json",
+      ".stryker-tmp/incremental-formula1-shard-1-timing-sequencer-v2.json",
     );
   });
 
@@ -217,7 +217,7 @@ describe("stryker.config.mjs hybrid runner", () => {
       loadConfig({
         MUTATE_TARGET: "js/formula1.ts",
         MUTATE_SHARD: "1",
-        MUTATE_SHARD_RANGE: "1-7073",
+        MUTATE_SHARD_RANGE: "1-7091",
         MUTATE_PARTIAL_RANGE: "100-220",
       }),
     ).rejects.toThrow(/mutually exclusive/);

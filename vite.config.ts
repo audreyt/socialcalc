@@ -1,6 +1,7 @@
 import { availableParallelism } from "node:os";
 
 import { defineConfig } from "vite-plus";
+import { BaseSequencer, type TestSpecification } from "vite-plus/test/node";
 
 import { socialCalcBuildInput, socialCalcBuildPlugin, socialCalcV8CoveragePlugin } from "./build";
 import { thresholdContract } from "./coverage-thresholds.mjs";
@@ -18,6 +19,33 @@ const mutationTestFiles = process.env.SOCIALCALC_MUTATION_TESTS
   : undefined;
 
 const mutationRun = process.env.SOCIALCALC_MUTATION_RUN === "1";
+
+// Vitest's include list controls discovery, not execution order. Stryker runs
+// static mutants against the whole owned suite and bails on the first failure.
+// Check constructor defaults, pristine UMD tables and validation boundaries
+// before paying for editor, command and recalc-heavy suites.
+const mutationContracts = [
+  "test/spreadsheetcontrol-constructor-contract.test.ts",
+  "test/sheet-static-tables.test.ts",
+  "test/formula1-metadata-parity.test.ts",
+  "test/data-validation-mutation-survivors.test.ts",
+] as const;
+
+function contractPriority({ moduleId }: TestSpecification) {
+  const path = moduleId.replaceAll("\\", "/");
+  const index = mutationContracts.findIndex((file) => path === file || path.endsWith(`/${file}`));
+  return index === -1 ? mutationContracts.length : index;
+}
+
+class MutationSequencer extends BaseSequencer {
+  override async sort(files: TestSpecification[]) {
+    // Stable sort preserves Vitest's cache-aware order for the remaining
+    // specs, including perTest runs where no contract is selected.
+    const ordered = await super.sort(files);
+    return ordered.sort((a, b) => contractPriority(a) - contractPriority(b));
+  }
+}
+
 const focusedTestRun =
   mutationRun ||
   process.argv.some(
@@ -64,6 +92,7 @@ export default defineConfig({
     : [socialCalcBuildPlugin()],
   test: {
     maxWorkers: testMaxWorkers,
+    ...(mutationRun && mutationTestFiles ? { sequence: { sequencer: MutationSequencer } } : {}),
     coverage: istanbulMode
       ? {
           // The default gate uses source counters injected into a fresh UMD by

@@ -585,9 +585,8 @@ Facade oracle mapping:
 
 ## Mutation testing
 
-Stryker covers thirteen of the sixteen shipping modules with no mutator
-exclusions; `js/workbook.ts`, `js/socialcalcdatavalidation.ts`, and
-`js/workbook-ui.ts` ship in the bundle but carry no measured baseline yet.
+Stryker covers all sixteen shipping TypeScript modules with no mutator
+exclusions. Each has a measured baseline in `stryker-mutation-baseline.json`.
 `stryker-file.mjs` is the source of truth for target modules, owned test
 subsets, and release-matrix shard descriptors. `.github/workflows/mutation.yml`
 derives its full matrix from `mutationMatrixLegs()` (which expands
@@ -606,6 +605,9 @@ pushes large modules toward the release timeout. Since shipping sources are
 concatenated into a `vm.Script` bundle, `vitest.related` must remain `false`;
 `stryker.config.mjs` forwards the owned test list through
 `SOCIALCALC_MUTATION_TESTS` for `vite.config.ts` to use as `test.include`.
+Only in mutation runs, the sequencer puts the selected spreadsheet-control
+constructor, sheet static-table, and formula metadata contracts first. It
+keeps every selected test and preserves Vitest's order for the rest.
 
 Modes:
 
@@ -617,6 +619,11 @@ vp run mutate:all
 vp run mutate:release-gate
 ```
 
+For a fresh local measurement, `mutate:all` replaces the expected leg reports
+and incremental caches, runs `mutationMatrixLegs()` sequentially, then applies
+the same release gate as CI to this run's reports. `mutate:release-gate` alone
+checks existing reports; it does not run mutants.
+
 Range-restricted `mutate:file` runs are exploratory only. They use
 `reports/mutation/<module>-partial/`, an exact-range incremental cache, and no
 break floor. Never copy or rename a partial report into a full-module path:
@@ -627,16 +634,25 @@ or test diffs.
 
 ### Release shards
 
-GitHub-hosted runners hard-cap a single job at 6h (`timeout-minutes: 360`);
-raising that value is ignored. Modules whose full-module CI wall-clock would
-exceed that cap are declared in `MUTATION_SHARDS` and run as complementary
-line-range matrix legs in parallel:
+The full matrix has **29 legs**: 11 whole modules and 18 shards for the other
+five. `mutationMatrixLegs()` lists longer estimated legs first; CI runs at
+most 20 concurrently (`timeout-minutes: 360` per leg). Each cut below is the
+last line of a shard; the final shard ends at EOF.
+
+- `js/socialcalc-3.ts` (8 shards): 2760, 5743, 7000, 7243, 7505, 7668, 8008.
+- `js/socialcalctableeditor.ts` (4): 1376, 3749, 5813.
+- `js/socialcalcspreadsheetcontrol.ts` (2): 1857.
+- `js/socialcalcconstants.ts` (2): 1166.
+- `js/formula1.ts` (2): 7091.
+
+Shard evidence:
 
 - Each shard writes `reports/mutation/<module>-shard-<n>/` with `break: null`
   (per-shard floors are meaningless).
-- Ranges are contiguous, non-overlapping, and cover the whole file (`1..split`,
-  `split+1..EOF`). Split lines are chosen from mutant line distributions so
-  mutant counts are roughly balanced — not from raw LOC.
+- Ranges cover `1..EOF` without gaps or overlap. A mutant spanning a cut can
+  disappear from both ranges. Before fan-out, `scripts/mutation-shard-parity.mjs`
+  compares all shard mutant identities against whole-file instrumentation.
+  This checks the cuts without executing mutants or measuring a score.
 - `scripts/mutate-release-gate.mjs` requires **all** declared shard reports,
   verifies complementary whole-file coverage and zero mutant-location overlap,
   merges the mutant lists, then applies the module's measured floor +
@@ -649,24 +665,18 @@ line-range matrix legs in parallel:
   or split lines requires fresh full-module baseline evidence before the next
   release; do not invent floors from a single shard.
 
-Current shards (run 29856287808 throughput: formula1 ~6h43m projected full /
-socialcalc-3 ~6h07m projected full; target ≤~4h per leg):
-
-- `js/formula1.ts` → 2 shards (split line 7073; ~6884 mutants each).
-- `js/socialcalc-3.ts` → 3 shards (split lines 3858 / 7828; ~3930 mutants each).
-
-Matrix leg count stays well under GitHub's ~20 concurrent-job soft limit
-(13 modules + extra shards).
+Gate scopes:
 
 - Critical PR scope: `formula-parse.ts`, `formula-operand.ts`,
   `formula-ref.ts`; measured break threshold 95.
 - Full scope: one isolated matrix leg for each unsharded module, or one leg
   per shard for sharded modules, using that module's measured integer floor
   from `stryker-mutation-baseline.json` (applied after shard merge).
-- Release enforcement: all thirteen fresh (possibly merged) reports must
-  exist, identify the exact expected module, contain valid statuses, meet the
-  measured floor, and contain at least that baseline's `minimumMutants`
-  complete-module count.
+- Release enforcement: CI uses only the 29 fresh leg reports from the same `run_attempt`.
+  For all sixteen modules, the scored mutant identities must match the current
+  unsharded source exactly; the gate also checks source bytes, mutation scope
+  and cache namespace. Neither historical floors nor estimated durations
+  replace a fresh full measurement on the new cuts.
 - Scheduled/full runs upload every report with matrix `fail-fast: false`.
 - In-place mutation is unsupported. Do not add it back.
 
@@ -746,12 +756,13 @@ The contract verifies:
 
 ### Release workflow
 
-A `v*` tag runs five independent required gates:
+A push of `v<package.json version>` runs five independent required gates after
+the tag check:
 
 1. core: `vp check` (format, lint, types), strict typecheck, build, Vitest,
    credibility, Dafny, Lean generation, Bend core verification, blocking high/critical audit;
 2. merged source coverage;
-3. full thirteen-module mutation matrix and release-gate aggregation;
+3. full sixteen-module mutation matrix and release-gate aggregation;
 4. Chromium/Firefox/WebKit Playwright;
 5. pinned EtherCalc candidate-tarball canary.
 
@@ -762,18 +773,37 @@ The pack step runs with `set -o pipefail`: materialize `tar -tzf` output before
 `grep -q`. Piping `tar` directly into an early-exiting grep gives `tar` a broken
 pipe and falsely reports an existing member as missing.
 
-A tag push **never publishes**. Manual publish requires:
+A tag push **never publishes**. A dispatch on the tag with both inputs blank
+repeats validation only; its artifact cannot be promoted. Manual publish requires:
 
-- dispatch against the real tag with input `PUBLISH`;
+- dispatch of `release.yml` on the **same tag**, with `confirm=PUBLISH` and
+  `candidate_run_id` set to the successful tag push's Actions run ID;
 - npm Trusted Publisher registration for this repository and `release.yml`;
 - protected `npm-publish` GitHub Environment reviewers; and
 - GitHub Release immutability enabled.
 
-The publish job re-verifies artifact filename/tag/commit/version/hash/integrity,
-stages a draft GitHub Release, verifies the uploaded asset, publishes the exact
-tarball with OIDC provenance, publishes and checks the immutable release, then
-runs a fresh registry-install smoke across CJS root, minified CJS, and ESM
-default delivery.
+The first eligible tag is the first whose commit contains this protocol;
+earlier tags cannot be promoted retroactively. Complete promotion before the
+first required artifact expires: `mutation.yml` retains full-matrix reports
+for 30 days; `release.yml` retains the candidate ZIP for 90 days.
+
+Read-only `preflight` checks the repository, workflow, tag push and live
+commit. All required jobs and steps, every mutation leg's report and the
+release artifact must match the same `run_attempt`. A partial rerun cannot
+borrow earlier legs. Before requesting approval, it downloads the ZIP by
+artifact ID, verifies its digest, member list and entry integrity, checks
+the provenance manifest against the tarball bytes (SHA-256 and npm integrity),
+and verifies the packed package name and version. Approval pins the run and
+attempt, job and artifact IDs, ZIP digest and tarball SHA-256. Partial inputs,
+skipped gates or missing, expired or ambiguous evidence fail without rebuilding.
+
+After approval, `publish` rechecks the pinned identity and verifies a fresh
+download against the approved tarball SHA-256 before creating the draft.
+Before npm it compares the draft contents, checks GitHub's stored SHA-256
+for both the raw `.tgz` and manifest against the verified bytes, and rechecks
+the live tag. It publishes the original tarball with OIDC provenance, publishes
+and checks the immutable release, and smoke-tests CJS root, minified CJS, and
+ESM default delivery from the registry.
 
 Do not replace this path with a local `npm publish`. Do not delete the GitHub
 Release if a post-publish immutability check fails: npm publication is already

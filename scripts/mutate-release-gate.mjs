@@ -36,9 +36,10 @@
 // full-module evidence is a hard failure. Baselines stay keyed by module.
 //
 // Looks for each module's fresh report at, in order:
-//   <MUTATION_ARTIFACTS_DIR or "artifacts">/mutation-report-<slug>/mutation.json
+//   artifacts/mutation-report-<run_attempt>-<slug>/mutation.json
 //     (matches .github/workflows/mutation.yml's mutate-full upload naming +
 //     the release-gate job's download-artifact step, for CI)
+//   <MUTATION_ARTIFACTS_DIR>/mutation-report-<slug>/mutation.json (local harness)
 //   reports/mutation/<slug>/mutation.json
 //     (matches `vp run mutate:all`'s local sequential layout)
 // In CI (GITHUB_ACTIONS=true) the local fallback is never used: only the
@@ -47,10 +48,12 @@
 //
 // Usage: vp run mutate:release-gate  (or: node scripts/mutate-release-gate.mjs)
 
-import { existsSync, readFileSync } from "node:fs";
+import { AssertionError } from "node:assert";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { ALL_MUTATE_FILES, MUTATION_SHARDS, validateShardRanges } from "../stryker-file.mjs";
+import { mutantKey, verifyModuleEvidence } from "./mutation-shard-parity.mjs";
 
 // Stryker's own MutantStatus enum (mutation-testing-report-schema's
 // mutation-testing-report-schema.json). A status outside this set is either
@@ -64,8 +67,8 @@ export const STRYKER_MUTANT_STATUSES = new Set([
   "CompileError",
   "RuntimeError",
   "Timeout",
-  "Ignored",
-  "Pending",
+  // Pending is unfinished and Ignored is not an executed mutation. Neither
+  // can constitute release evidence, even with an otherwise passing score.
 ]);
 
 /**
@@ -100,12 +103,15 @@ export function validMeasuredBaseline(entry) {
  * layout. `cwd` is injectable so this stays pure/testable against an
  * isolated temp directory instead of the real process cwd.
  */
-export function reportPathFor(slug, { artifactsDir, isCI, cwd }) {
-  const ciPath = join(cwd, artifactsDir, `mutation-report-${slug}`, "mutation.json");
+export function reportPathFor(
+  slug,
+  { artifactsDir, isCI, cwd, artifactPrefix = "mutation-report-" },
+) {
+  const ciPath = join(cwd, artifactsDir, `${artifactPrefix}${slug}`, "mutation.json");
   if (existsSync(ciPath)) return ciPath;
   // In CI, never fall back to a checkout-local report: only the artifact
   // downloaded from this run proves that this matrix leg uploaded evidence.
-  if (isCI) return null;
+  if (isCI || artifactPrefix !== "mutation-report-") return null;
   const localPath = join(cwd, "reports", "mutation", slug, "mutation.json");
   if (existsSync(localPath)) return localPath;
   return null;
@@ -286,15 +292,19 @@ export function mergeShardReports(expectedFile, shardSpecs, shardReports) {
           detail: `shard ${spec.shard} mutant[${i}] missing location.start.line`,
         };
       }
-      if (line < spec.startLine || line > spec.endLine) {
+      const endLine = m.location.end?.line;
+      if (!Number.isInteger(endLine) || endLine < line) {
+        return { ok: false, detail: `shard ${spec.shard} mutant[${i}] invalid location.end.line` };
+      }
+      if (line < spec.startLine || endLine > spec.endLine) {
         return {
           ok: false,
-          detail: `shard ${spec.shard} mutant[${i}] at line ${line} outside declared range ${spec.startLine}-${spec.endLine}`,
+          detail: `shard ${spec.shard} mutant[${i}] at lines ${line}-${endLine} outside declared range ${spec.startLine}-${spec.endLine}`,
         };
       }
       // Identity for overlap detection: location + mutator + replacement.
       // Ranges are disjoint so ids may collide across shards; we key by locus.
-      const locus = `${line}:${m.location?.start?.column ?? ""}:${m.location?.end?.line ?? ""}:${m.location?.end?.column ?? ""}:${m.mutatorName}:${JSON.stringify(m.replacement)}`;
+      const locus = mutantKey(m);
       const prior = seenKeys.get(locus);
       if (prior) {
         return {
@@ -307,6 +317,8 @@ export function mergeShardReports(expectedFile, shardSpecs, shardReports) {
     }
   }
 
+  const ranges = validateShardRanges(shardSpecs, Math.max(...shardSpecs.map((s) => s.endLine)));
+  if (!ranges.ok) return ranges;
   if (mergedMutants.length === 0) {
     return { ok: false, detail: `${expectedFile} merged shard reports contain no mutants` };
   }
@@ -326,13 +338,13 @@ export function mergeShardReports(expectedFile, shardSpecs, shardReports) {
  * missing shard. Does not fall back to a full-module slug for sharded modules
  * (a full report would skip the complementary-range proof).
  */
-export function loadShardReports(file, shardSpecs, { artifactsDir, isCI, cwd }) {
+export function loadShardReports(file, shardSpecs, paths) {
   const base = basename(file, ".ts");
   const loaded = [];
   const missing = [];
   for (const spec of shardSpecs) {
     const slug = `${base}-shard-${spec.shard}`;
-    const reportPath = reportPathFor(slug, { artifactsDir, isCI, cwd });
+    const reportPath = reportPathFor(slug, paths);
     if (!reportPath) {
       missing.push(slug);
       continue;
@@ -347,6 +359,7 @@ export function loadShardReports(file, shardSpecs, { artifactsDir, isCI, cwd }) 
       };
     }
     loaded.push({
+      slug,
       shard: spec.shard,
       startLine: spec.startLine,
       endLine: spec.endLine,
@@ -367,14 +380,16 @@ export function loadShardReports(file, shardSpecs, { artifactsDir, isCI, cwd }) 
  * Runs the full per-module release-gate loop: for every module in
  * `allMutateFiles`, resolves its report path (or merges all shard reports),
  * validates the registered baseline, parses and validates the report, and
- * checks the score against the floor. Returns `{ rows, failed }` — one row
+ * checks the score against the floor. Retains the exact scored evidence
+ * for evaluateRelease's independent unsharded comparison. One row
  * per module (never short-circuits on the first failure, so a release always
  * gets the full, honest picture of every module's state) and whether ANY
  * module failed. Pure aside from the injected filesystem reads, so it is the
  * single source of truth for both the CLI driver below and fixture-driven tests.
  */
-export function evaluateAllModules(allMutateFiles, baselineModules, { artifactsDir, isCI, cwd }) {
+export function evaluateAllModules(allMutateFiles, baselineModules, paths) {
   const rows = [];
+  const candidates = new Map();
   let failed = false;
 
   for (const file of allMutateFiles) {
@@ -397,7 +412,7 @@ export function evaluateAllModules(allMutateFiles, baselineModules, { artifactsD
     let score;
 
     if (shardSpecs) {
-      const eof = fileEofLine(file, cwd);
+      const eof = fileEofLine(file, paths.cwd);
       if (!eof.ok) {
         rows.push({ file, status: "FAIL", detail: eof.detail });
         failed = true;
@@ -416,7 +431,7 @@ export function evaluateAllModules(allMutateFiles, baselineModules, { artifactsD
 
       // Reject a lone full-module or -partial path masquerading as complete
       // evidence when the module is declared sharded — shards are mandatory.
-      const loaded = loadShardReports(file, rangeCheck.shards, { artifactsDir, isCI, cwd });
+      const loaded = loadShardReports(file, rangeCheck.shards, paths);
       if (!loaded.ok) {
         rows.push({ file, status: "FAIL", detail: loaded.detail });
         failed = true;
@@ -431,8 +446,9 @@ export function evaluateAllModules(allMutateFiles, baselineModules, { artifactsD
       }
       total = merged.total;
       score = merged.score;
+      candidates.set(file, loaded.reports.map(scoredEvidence));
     } else {
-      const reportPath = reportPathFor(slug, { artifactsDir, isCI, cwd });
+      const reportPath = reportPathFor(slug, paths);
 
       if (!reportPath) {
         rows.push({ file, status: "FAIL", detail: "no fresh report found for this run" });
@@ -461,6 +477,7 @@ export function evaluateAllModules(allMutateFiles, baselineModules, { artifactsD
       }
       total = evaluated.total;
       score = evaluated.score;
+      candidates.set(file, [scoredEvidence({ slug, mutationJson })]);
     }
 
     if (total < entry.minimumMutants) {
@@ -482,10 +499,33 @@ export function evaluateAllModules(allMutateFiles, baselineModules, { artifactsD
     });
   }
 
-  return { rows, failed };
+  return { rows, failed, candidates };
 }
 
-function main() {
+// Drop test metadata and other large report fields after scoring.
+function scoredEvidence({ slug, mutationJson }) {
+  const { source, mutants } = Object.values(mutationJson.files)[0];
+  return { slug, source, mutants, config: mutationJson.config };
+}
+
+// A historical minimum is only a lower bound: growth can hide missing
+// mutants. No passing row is promotable without exact current-file parity.
+export async function evaluateRelease(files, baselines, paths) {
+  const { rows, candidates } = evaluateAllModules(files, baselines, paths);
+  for (const row of rows) {
+    if (row.status !== "PASS") continue;
+    try {
+      await verifyModuleEvidence(row.file, candidates.get(row.file), paths.cwd);
+    } catch (error) {
+      if (!(error instanceof AssertionError)) throw error;
+      row.status = "FAIL";
+      row.detail = error.message;
+    }
+  }
+  return { rows, failed: rows.some((row) => row.status === "FAIL") };
+}
+
+async function main() {
   const here = dirname(fileURLToPath(import.meta.url));
   const baselinePath = join(here, "..", "stryker-mutation-baseline.json");
   const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
@@ -506,10 +546,21 @@ function main() {
 
   const artifactsDir = process.env.MUTATION_ARTIFACTS_DIR?.trim() || "artifacts";
   const isCI = process.env.GITHUB_ACTIONS === "true";
+  // The local matrix supplies a private artifact directory and no prefix.
+  // The reusable workflow must attest the exact runner attempt; never glob
+  // for an alternative attempt or fall back to an unqualified artifact.
+  const artifactPrefix = process.env.MUTATION_ARTIFACT_PREFIX;
+  const attempt = process.env.GITHUB_RUN_ATTEMPT;
+  if (artifactPrefix !== undefined || (isCI && attempt && !process.env.MUTATION_ARTIFACTS_DIR)) {
+    if (!/^[1-9]\d*$/.test(attempt ?? "") || artifactPrefix !== `mutation-report-${attempt}-`) {
+      throw new Error("Mutation artifact prefix does not match the current GitHub run attempt");
+    }
+  }
   const cwd = process.cwd();
 
-  const { rows, failed } = evaluateAllModules(ALL_MUTATE_FILES, baseline.modules, {
+  const { rows, failed } = await evaluateRelease(ALL_MUTATE_FILES, baseline.modules, {
     artifactsDir,
+    artifactPrefix,
     isCI,
     cwd,
   });
@@ -531,5 +582,6 @@ function main() {
   );
 }
 
-const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (isMain) main();
+const isMain =
+  process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+if (isMain) await main();

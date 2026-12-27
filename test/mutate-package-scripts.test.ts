@@ -40,9 +40,13 @@ describe("mutate package scripts for vp run", () => {
     expect(pkg.scripts["mutate:all"]).toBe("node scripts/mutate-all.mjs");
     const src = readFileSync(join(root, "scripts/mutate-all.mjs"), "utf8");
     expect(src).toMatch(/ALL_MUTATE_FILES/);
+    expect(src).toMatch(/mutationMatrixLegs\(\)/);
     expect(src).toMatch(/MUTATE_TARGET/);
+    expect(src).toMatch(/MUTATE_SHARD:/);
+    expect(src).toMatch(/MUTATE_SHARD_RANGE:/);
     expect(src).toMatch(/spawnSync\(\s*["']vp["']/);
     expect(src).toMatch(/stryker/);
+    expect(src).toContain("mutate-release-gate.mjs");
   });
 
   test("mutate:file forwards the selected module into Stryker configuration", () => {
@@ -79,7 +83,7 @@ describe("mutate package scripts for vp run", () => {
       expect(tests).toContain("test/formula-coverage.test.ts");
       expect(args).toContain("--mutate js/formula1.ts:1815-1821");
       expect(args).toContain(
-        "--incrementalFile .stryker-tmp/incremental-formula1-partial-1815-1821-build-once-v1.json",
+        "--incrementalFile .stryker-tmp/incremental-formula1-partial-1815-1821-timing-sequencer-v2.json",
       );
     } finally {
       rmSync(temp, { force: true, recursive: true });
