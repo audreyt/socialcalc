@@ -1,0 +1,972 @@
+-- SocialCalc formula-reference laws, checked against the generated definitions.
+-- Law signatures retain the generated binder order; the two singleton replace
+-- laws already have generated proofs and intentionally have no client binding.
+from Rattle.formula_ref.specs use Tok, Cell, Bang, Colon, Sign, Other, Dead, MaybeNat, NoneNat, SomeNat, Edit, Same
+from Rattle.formula_ref.specs use Insert, Remove, ListTok, NilTok, ConTok, Band, MkBand, Shift, Up, Down, MaybeBand
+from Rattle.formula_ref.specs use NoneBand, SomeBand, MkSpot, MaybeSpot, NoneSpot, SomeSpot, NoneTok, SomeTok, MkRef
+from Rattle.formula_ref.specs use ListRef, NilRef, ConRef, ListMaybeTok, NilMaybeTok, ConMaybeTok, SomeRef
+from Rattle.formula_ref.specs use SomeMaybeTok, in_grid, grid_cell_if, grid_cell, next_q, insert_axis_if, insert_axis
+from Rattle.formula_ref.specs use remove_axis_past, remove_axis_if, remove_axis, edit_axis, adjust_pair, adjust_cell
+from Rattle.formula_ref.specs use adjust_tok, List_reverse_go_Tok, List_reverse_Tok, adjust_go, adjust, in_band
+from Rattle.formula_ref.specs use shift_nat, shift_leg, offset_active, offset_cell_if, offset_tok, offset_go, offset
+from Rattle.formula_ref.specs use replace_cell, replace_step, List_reverse_go_MaybeTok, List_reverse_MaybeTok
+from Rattle.formula_ref.specs use replace_go, replace, List_length_Tok, List_length_MaybeTok, List_length_Ref
+from Rattle.formula_ref.specs use List_get_Tok, is_cell, List_get_Ref, List_get_MaybeTok, spec_in_grid, tok_in_grid
+from Rattle.formula_ref.specs use all_in_grid, none_left_grid, List_take_Tok, List_drop_Tok, List_append_Tok
+from Rattle.formula_ref.specs use List_take_MaybeTok, List_drop_MaybeTok, List_append_Ref, expect_cell, expect_pair
+from Rattle.formula_ref.specs use edited, expect_adjust, qual_step, qual_after, Cmp_is_eq, Bool_cmp, markers_kept
+from Rattle.formula_ref.specs use replace_markers_kept, locked_axes_stay, is_zero_shift, spec_in_band, offset_moves
+from Rattle.formula_ref.specs use shifted, expect_offset, expect_replaced, ref_qual_after
+from RattleGenerated.Prelude use Bool, cond, false, leb, ltb, true, ℕ, ◌&&◌, ◌+◌, ◌||◌, ◌≡◌
+from Prim.Native.Nat use zero, suc
+from std.Path use refl, ap, ap₂, sym, ◌∙◌
+
+-- A forward scan exposes one output per input and carries the actual
+-- qualification bit. The bridges below justify using it for the tail loops.
+unfoldable pub scan : (Bool → Tok → Tok) → ListTok → Bool → ListTok
+scan f NilTok q = NilTok
+scan f (ConTok h xs) q = ConTok (f q h) (scan f xs (next_q h q))
+
+unfoldable pub ref-scan : ListRef → Bool → ListMaybeTok
+ref-scan NilRef q = NilMaybeTok
+ref-scan (ConRef (MkRef h dest) xs) q =
+    ConMaybeTok (replace_step q h dest) (ref-scan xs (next_q h q))
+
+abbrev pub adj : Edit → Edit → Bool → Tok → Tok
+adj ce re q h = adjust_tok q h ce re
+
+abbrev pub off : Shift → Shift → MaybeBand → Bool → Tok → Tok
+off cs rs b q h = offset_tok q h cs rs b
+
+-- Reversing the already-processed prefix onto the forward result is the
+-- invariant. The empty accumulator gives each public entry point.
+pub adjust-acc : (xs : ListTok) (q : Bool) (ce re : Edit) (acc : ListTok)
+    → adjust_go xs q ce re acc ≡ List_reverse_go_Tok acc (scan (adj ce re) xs q)
+unfolding adjust_go scan List_reverse_Tok List_reverse_go_Tok
+adjust-acc NilTok q ce re acc = refl
+adjust-acc (ConTok h xs) q ce re acc =
+    adjust-acc xs (next_q h q) ce re (ConTok (adj ce re q h) acc)
+
+pub offset-acc : (xs : ListTok) (q : Bool) (cs rs : Shift) (b : MaybeBand) (acc : ListTok)
+    → offset_go xs q cs rs b acc ≡ List_reverse_go_Tok acc (scan (off cs rs b) xs q)
+unfolding offset_go scan List_reverse_Tok List_reverse_go_Tok
+offset-acc NilTok q cs rs b acc = refl
+offset-acc (ConTok h xs) q cs rs b acc =
+    offset-acc xs (next_q h q) cs rs b (ConTok (off cs rs b q h) acc)
+
+pub replace-acc : (xs : ListRef) (q : Bool) (acc : ListMaybeTok)
+    → replace_go xs q acc ≡ List_reverse_go_MaybeTok acc (ref-scan xs q)
+unfolding replace_go ref-scan List_reverse_MaybeTok List_reverse_go_MaybeTok
+replace-acc NilRef q acc = refl
+replace-acc (ConRef (MkRef h dest) xs) q acc =
+    replace-acc xs (next_q h q) (ConMaybeTok (replace_step q h dest) acc)
+
+pub adjust-forward : (xs : ListTok) (ce re : Edit) → adjust xs ce re ≡ scan (adj ce re) xs false
+unfolding adjust List_reverse_go_Tok
+adjust-forward xs ce re = adjust-acc xs false ce re NilTok
+
+pub offset-forward : (xs : ListTok) (cs rs : Shift) (b : MaybeBand)
+    → offset xs cs rs b ≡ scan (off cs rs b) xs false
+unfolding offset List_reverse_go_Tok
+offset-forward xs cs rs b = offset-acc xs false cs rs b NilTok
+
+pub replace-forward : (xs : ListRef) → replace xs ≡ ref-scan xs false
+unfolding replace List_reverse_go_MaybeTok
+replace-forward xs = replace-acc xs false NilMaybeTok
+
+-- Reading after a prefix starts the suffix with precisely the state
+-- computed by the independent qualification specification.
+pub scan-at : (xs : ListTok) (f : Bool → Tok → Tok) (q : Bool) (h : Tok) (ys : ListTok)
+    → List_get_Tok (scan f (List_append_Tok xs (ConTok h ys)) q) (List_length_Tok xs)
+      ≡ SomeTok (f (qual_after xs q) h)
+unfolding scan List_append_Tok List_get_Tok qual_after qual_step
+scan-at NilTok f q h ys = refl
+scan-at (ConTok t ts) f q h ys = grind (scan-at ts f (next_q t q) h ys)
+
+pub refs-at : (xs : ListRef) (q : Bool) (h : Tok) (dest : MaybeSpot) (ys : ListRef)
+    → List_get_MaybeTok (ref-scan (List_append_Ref xs (ConRef (MkRef h dest) ys)) q) (List_length_Ref xs)
+      ≡ SomeMaybeTok (replace_step (ref_qual_after xs q) h dest)
+unfolding ref-scan List_append_Ref List_get_MaybeTok ref_qual_after qual_step
+refs-at NilRef q h dest ys = refl
+refs-at (ConRef (MkRef t d) ts) q h dest ys = grind (refs-at ts (next_q t q) h dest ys)
+
+pub scan-drop : (xs : ListTok) (f : Bool → Tok → Tok) (q : Bool) (ys : ListTok) (i : ℕ)
+    → List_drop_Tok (scan f (List_append_Tok xs ys) q) (List_length_Tok xs + i)
+      ≡ List_drop_Tok (scan f ys (qual_after xs q)) i
+unfolding scan List_drop_Tok List_append_Tok qual_step qual_after
+scan-drop NilTok f q ys i = grind
+scan-drop (ConTok t ts) f q ys i = grind (scan-drop ts f (next_q t q) ys i)
+
+pub refs-drop : (xs : ListRef) (q : Bool) (ys : ListRef) (i : ℕ)
+    → List_drop_MaybeTok (ref-scan (List_append_Ref xs ys) q) (List_length_Ref xs + i)
+      ≡ List_drop_MaybeTok (ref-scan ys (ref_qual_after xs q)) i
+unfolding ref-scan List_drop_MaybeTok List_append_Ref qual_step ref_qual_after
+refs-drop NilRef q ys i = grind
+refs-drop (ConRef (MkRef t d) ts) q ys i = grind (refs-drop ts (next_q t q) ys i)
+
+pub drop-zero-tok : (xs : ListTok) → List_drop_Tok xs 0 ≡ xs
+unfolding List_drop_Tok
+drop-zero-tok NilTok = refl
+drop-zero-tok (ConTok t ts) = refl
+
+pub drop-zero-opt : (xs : ListMaybeTok) → List_drop_MaybeTok xs 0 ≡ xs
+unfolding List_drop_MaybeTok
+drop-zero-opt NilMaybeTok = refl
+drop-zero-opt (ConMaybeTok t ts) = refl
+
+pub take-zero-tok : (xs : ListTok) → List_take_Tok xs 0 ≡ NilTok
+unfolding List_take_Tok
+take-zero-tok NilTok = refl
+take-zero-tok (ConTok t ts) = refl
+
+pub take-zero-opt : (xs : ListMaybeTok) → List_take_MaybeTok xs 0 ≡ NilMaybeTok
+unfolding List_take_MaybeTok
+take-zero-opt NilMaybeTok = refl
+take-zero-opt (ConMaybeTok t ts) = refl
+
+pub scan-length : (xs : ListTok) (f : Bool → Tok → Tok) (q : Bool)
+    → List_length_Tok (scan f xs q) ≡ List_length_Tok xs
+unfolding scan
+scan-length NilTok f q = refl
+scan-length (ConTok h xs) f q = ap (λ n. n + 1) (scan-length xs f (next_q h q))
+
+pub refs-length : (xs : ListRef) (q : Bool) → List_length_MaybeTok (ref-scan xs q) ≡ List_length_Ref xs
+unfolding ref-scan
+refs-length NilRef q = refl
+refs-length (ConRef (MkRef h dest) xs) q = ap (λ n. n + 1) (refs-length xs (next_q h q))
+
+pub law-adjust_preserves_length :
+    (ts : ListTok) (cols rows : Edit)
+    → List_length_Tok (adjust ts cols rows) ≡ List_length_Tok ts
+law-adjust_preserves_length xs ce re = ap List_length_Tok (adjust-forward xs ce re) ∙ scan-length xs (adj ce re) false
+
+pub law-offset_preserves_length :
+    (ts : ListTok) (cols rows : Shift) (band : MaybeBand)
+    → List_length_Tok (offset ts cols rows band) ≡ List_length_Tok ts
+law-offset_preserves_length xs cs rs b = ap List_length_Tok (offset-forward xs cs rs b) ∙ scan-length xs (off cs rs b) false
+
+pub law-replace_preserves_length :
+    (rs : ListRef)
+    → List_length_MaybeTok (replace rs) ≡ List_length_Ref rs
+law-replace_preserves_length xs = ap List_length_MaybeTok (replace-forward xs) ∙ refs-length xs false
+
+-- An index known to hold a non-cell never takes the coordinate branch.
+pub scan-noncell : (xs : ListTok) (i : ℕ) (f : Bool → Tok → Tok)
+    (stable : (q : Bool) (t : Tok) → is_cell t ≡ false → f q t ≡ t)
+    (q : Bool) (h : Tok) → List_get_Tok xs i ≡ SomeTok h → is_cell h ≡ false
+    → List_get_Tok (scan f xs q) i ≡ SomeTok h
+unfolding List_get_Tok scan
+scan-noncell NilTok i f stable q h atn nc = grind
+scan-noncell (ConTok t xs) zero f stable q h atn nc = grind (stable q h nc)
+scan-noncell (ConTok t xs) (suc i) f stable q h atn nc =
+    scan-noncell xs i f stable (next_q t q) h atn nc
+
+pub adj-noncell : (ce re : Edit) (q : Bool) (t : Tok) → is_cell t ≡ false → adj ce re q t ≡ t
+unfolding is_cell
+adj-noncell ce re q (Cell a c b r) nc = grind
+adj-noncell ce re q Bang nc = refl
+adj-noncell ce re q Colon nc = refl
+adj-noncell ce re q Sign nc = refl
+adj-noncell ce re q Other nc = refl
+adj-noncell ce re q Dead nc = refl
+
+pub off-noncell : (cs rs : Shift) (b : MaybeBand) (q : Bool) (t : Tok)
+    → is_cell t ≡ false → off cs rs b q t ≡ t
+unfolding is_cell
+off-noncell cs rs b q (Cell a c z r) nc = grind
+off-noncell cs rs b q Bang nc = refl
+off-noncell cs rs b q Colon nc = refl
+off-noncell cs rs b q Sign nc = refl
+off-noncell cs rs b q Other nc = refl
+off-noncell cs rs b q Dead nc = refl
+
+pub replace-noncell : (q : Bool) (t : Tok) (dest : MaybeSpot) → is_cell t ≡ false → replace_step q t dest ≡ NoneTok
+unfolding is_cell replace_step
+replace-noncell q (Cell a c z r) dest nc = grind
+replace-noncell q Bang dest nc = refl
+replace-noncell q Colon dest nc = refl
+replace-noncell q Sign dest nc = refl
+replace-noncell q Other dest nc = refl
+replace-noncell q Dead dest nc = refl
+
+pub refs-noncell : (xs : ListRef) (i : ℕ) (q : Bool) (t : Tok) (dest : MaybeSpot)
+    → List_get_Ref xs i ≡ SomeRef (MkRef t dest) → is_cell t ≡ false
+    → List_get_MaybeTok (ref-scan xs q) i ≡ SomeMaybeTok NoneTok
+unfolding List_get_Ref List_get_MaybeTok ref-scan
+refs-noncell NilRef i q t dest atn nc = grind
+refs-noncell (ConRef (MkRef h d) xs) zero q t dest atn nc = grind (replace-noncell q t dest nc)
+refs-noncell (ConRef (MkRef h d) xs) (suc i) q t dest atn nc = refs-noncell xs i (next_q h q) t dest atn nc
+
+pub law-adjust_keeps_non_cells :
+    (ts : ListTok) (i : ℕ) (cols rows : Edit) (t : Tok)
+    → List_get_Tok ts i ≡ SomeTok t
+    → is_cell t ≡ false
+    → List_get_Tok (adjust ts cols rows) i ≡ SomeTok t
+law-adjust_keeps_non_cells xs i ce re h atn nc =
+    ap (λ z. List_get_Tok z i) (adjust-forward xs ce re)
+    ∙ scan-noncell xs i (adj ce re) (adj-noncell ce re) false h atn nc
+
+pub law-offset_keeps_non_cells :
+    (ts : ListTok) (i : ℕ) (cols rows : Shift) (band : MaybeBand) (t : Tok)
+    → List_get_Tok ts i ≡ SomeTok t
+    → is_cell t ≡ false
+    → List_get_Tok (offset ts cols rows band) i ≡ SomeTok t
+law-offset_keeps_non_cells xs i cs rs b h atn nc =
+    ap (λ z. List_get_Tok z i) (offset-forward xs cs rs b)
+    ∙ scan-noncell xs i (off cs rs b) (off-noncell cs rs b) false h atn nc
+
+pub law-replace_skips_non_cells :
+    (rs : ListRef) (i : ℕ) (t : Tok) (to : MaybeSpot)
+    → List_get_Ref rs i ≡ SomeRef (MkRef t to)
+    → is_cell t ≡ false
+    → List_get_MaybeTok (replace rs) i ≡ SomeMaybeTok NoneTok
+law-replace_skips_non_cells xs i h dest atn nc = ap (λ z. List_get_MaybeTok z i) (replace-forward xs)
+    ∙ refs-noncell xs i false h dest atn nc
+
+-- Relate each coordinate operation to its independent law helper, without
+-- unfolding any of the list recursion during arithmetic reasoning.
+pub grid-agrees : (ac : Bool) (c : ℕ) (ar : Bool) (r : ℕ)
+    → grid_cell ac c ar r ≡ expect_cell ac c ar r
+unfolding grid_cell grid_cell_if expect_cell in_grid spec_in_grid
+grid-agrees a c b r = grind
+
+pub edit-agrees : (e : Edit) (n : ℕ) → edit_axis e n ≡ edited e n
+unfolding edit_axis edited insert_axis insert_axis_if remove_axis remove_axis_if remove_axis_past
+edit-agrees Same n = refl
+edit-agrees (Insert at by) n = grind
+edit-agrees (Remove at by) n = grind
+
+pub pair-agrees : (mc mr : MaybeNat) (ac ar : Bool) → adjust_pair mc mr ac ar ≡ expect_pair mc mr ac ar
+unfolding adjust_pair expect_pair
+pair-agrees NoneNat mr a b = refl
+pair-agrees (SomeNat c) NoneNat a b = refl
+pair-agrees (SomeNat c) (SomeNat r) a b = grid-agrees a c b r
+
+pub adjust-one : (q : Bool) (ce re : Edit) (ac : Bool) (c : ℕ) (ar : Bool) (r : ℕ)
+    → adj ce re q (Cell ac c ar r) ≡ expect_adjust q ce re ac c ar r
+unfolding adjust_cell expect_adjust
+adjust-one true ce re a c b r = grid-agrees a c b r
+adjust-one false ce re a c b r =
+    ap₂ (λ u v. adjust_pair u v a b) (edit-agrees ce c) (edit-agrees re r)
+    ∙ pair-agrees (edited ce c) (edited re r) a b
+
+pub shift-agrees : (a : Bool) (s : Shift) (n : ℕ) → shift_leg a s n ≡ shifted a s n
+unfolding shift_leg shift_nat shifted
+shift-agrees a s n = refl
+
+pub band-agrees : (b : MaybeBand) (q : Bool) (c r : ℕ) → offset_active b q c r ≡ offset_moves b q c r
+unfolding in_band spec_in_band
+band-agrees b q c r = refl
+
+pub active-one : (act ac : Bool) (c : ℕ) (ar : Bool) (r : ℕ) (cs rs : Shift)
+    → offset_cell_if act ac c ar r cs rs ≡ cond act
+       (expect_cell ac (shifted ac cs c) ar (shifted ar rs r)) (expect_cell ac c ar r)
+unfolding offset_cell_if
+active-one false a c b r cs rs = grid-agrees a c b r
+active-one true a c b r cs rs =
+    ap₂ (λ x y. grid_cell a x b y) (shift-agrees a cs c) (shift-agrees b rs r)
+    ∙ grid-agrees a (shifted a cs c) b (shifted b rs r)
+
+pub offset-one : (b : MaybeBand) (q : Bool) (cs rs : Shift) (ac : Bool) (c : ℕ) (ar : Bool) (r : ℕ)
+    → off cs rs b q (Cell ac c ar r) ≡ expect_offset b q cs rs ac c ar r
+unfolding expect_offset
+offset-one b q cs rs a c z r =
+    ap (λ act. offset_cell_if act a c z r cs rs) (band-agrees b q c r)
+    ∙ active-one (offset_moves b q c r) a c z r cs rs
+
+pub replace-one : (q ac ar : Bool) (c r : ℕ) (dest : MaybeSpot)
+    → replace_step q (Cell ac c ar r) dest ≡ expect_replaced q ac ar dest
+unfolding replace_step replace_cell expect_replaced
+replace-one q a b c r dest = refl
+
+pub law-adjust_cell :
+    (before : ListTok) (ac : Bool) (c : ℕ) (ar : Bool) (r : ℕ) (after : ListTok) (cols rows : Edit)
+    → List_get_Tok
+        (adjust (List_append_Tok before (ConTok (Cell ac c ar r) after)) cols rows)
+        (List_length_Tok before)
+      ≡ SomeTok (expect_adjust (qual_after before false) cols rows ac c ar r)
+law-adjust_cell xs a c b r ys ce re =
+    ap (λ z. List_get_Tok z (List_length_Tok xs)) (adjust-forward (List_append_Tok xs (ConTok (Cell a c b r) ys)) ce re)
+    ∙ scan-at xs (adj ce re) false (Cell a c b r) ys
+    ∙ ap SomeTok (adjust-one (qual_after xs false) ce re a c b r)
+
+pub law-offset_cell :
+    (before : ListTok) (ac : Bool) (c : ℕ) (ar : Bool) (r : ℕ) (after : ListTok) (cols rows : Shift)
+      (band : MaybeBand)
+    → List_get_Tok
+        (offset (List_append_Tok before (ConTok (Cell ac c ar r) after)) cols rows band)
+        (List_length_Tok before)
+      ≡ SomeTok (expect_offset band (qual_after before false) cols rows ac c ar r)
+law-offset_cell xs a c z r ys cs rs b =
+    ap (λ v. List_get_Tok v (List_length_Tok xs)) (offset-forward (List_append_Tok xs (ConTok (Cell a c z r) ys)) cs rs b)
+    ∙ scan-at xs (off cs rs b) false (Cell a c z r) ys
+    ∙ ap SomeTok (offset-one b (qual_after xs false) cs rs a c z r)
+
+pub law-replace_cell :
+    (before : ListRef) (ac : Bool) (c : ℕ) (ar : Bool) (r : ℕ) (to : MaybeSpot) (after : ListRef)
+    → List_get_MaybeTok
+        (replace (List_append_Ref before (ConRef (MkRef (Cell ac c ar r) to) after)))
+        (List_length_Ref before)
+      ≡ SomeMaybeTok (expect_replaced (ref_qual_after before false) ac ar to)
+law-replace_cell xs a c b r dest ys =
+    ap (λ z. List_get_MaybeTok z (List_length_Ref xs)) (replace-forward (List_append_Ref xs (ConRef (MkRef (Cell a c b r) dest) ys)))
+    ∙ refs-at xs false (Cell a c b r) dest ys
+    ∙ ap SomeMaybeTok (replace-one (ref_qual_after xs false) a b c r dest)
+
+pub law-adjust_insert_at_line_moves :
+    (before : ListTok) (ac : Bool) (at_c by_c : ℕ) (ar : Bool) (at_r by_r : ℕ) (after : ListTok)
+    → qual_after before false ≡ false
+    → List_get_Tok
+        (adjust (List_append_Tok before (ConTok (Cell ac at_c ar at_r) after)) (Insert at_c by_c) (Insert at_r by_r))
+        (List_length_Tok before)
+      ≡ SomeTok (expect_cell ac (by_c + at_c) ar (by_r + at_r))
+unfolding expect_adjust expect_pair edited expect_cell
+law-adjust_insert_at_line_moves xs a k u b l v ys unq = grind (law-adjust_cell xs a k b l ys (Insert k u) (Insert l v))
+
+pub law-adjust_front_insert_stays :
+    (before : ListTok) (ac : Bool) (c : ℕ) (ar : Bool) (r : ℕ) (after : ListTok) (at_c by_c at_r by_r : ℕ)
+    → ltb c at_c ≡ true
+    → ltb r at_r ≡ true
+    → spec_in_grid c r ≡ true
+    → List_get_Tok
+        (adjust (List_append_Tok before (ConTok (Cell ac c ar r) after)) (Insert at_c by_c) (Insert at_r by_r))
+        (List_length_Tok before)
+      ≡ SomeTok (Cell ac c ar r)
+unfolding expect_adjust expect_pair edited expect_cell
+law-adjust_front_insert_stays xs a c b r ys k u l v hc hr ok = grind (law-adjust_cell xs a c b r ys (Insert k u) (Insert l v))
+
+pub law-adjust_front_remove_stays :
+    (before : ListTok) (ac : Bool) (c : ℕ) (ar : Bool) (r : ℕ) (after : ListTok) (at_c by_c at_r by_r : ℕ)
+    → ltb c at_c ≡ true
+    → ltb r at_r ≡ true
+    → spec_in_grid c r ≡ true
+    → List_get_Tok
+        (adjust (List_append_Tok before (ConTok (Cell ac c ar r) after)) (Remove at_c by_c) (Remove at_r by_r))
+        (List_length_Tok before)
+      ≡ SomeTok (Cell ac c ar r)
+unfolding expect_adjust expect_pair edited expect_cell
+law-adjust_front_remove_stays xs a c b r ys k u l v hc hr ok = grind (law-adjust_cell xs a c b r ys (Remove k u) (Remove l v))
+
+pub law-col_in_removed_band_dies :
+    (before : ListTok) (ac : Bool) (at k by : ℕ) (ar : Bool) (r : ℕ) (after : ListTok) (rows : Edit)
+    → qual_after before false ≡ false
+    → ltb k by ≡ true
+    → List_get_Tok
+        (adjust (List_append_Tok before (ConTok (Cell ac (k + at) ar r) after)) (Remove at by) rows)
+        (List_length_Tok before)
+      ≡ SomeTok Dead
+unfolding expect_adjust expect_pair edited expect_cell
+law-col_in_removed_band_dies xs a p k d b r ys re unq inside = grind (law-adjust_cell xs a (k + p) b r ys (Remove p d) re)
+
+pub law-row_in_removed_band_dies :
+    (before : ListTok) (ac : Bool) (c : ℕ) (ar : Bool) (at k by : ℕ) (after : ListTok) (cols : Edit)
+    → qual_after before false ≡ false
+    → ltb k by ≡ true
+    → List_get_Tok
+        (adjust (List_append_Tok before (ConTok (Cell ac c ar (k + at)) after)) cols (Remove at by))
+        (List_length_Tok before)
+      ≡ SomeTok Dead
+unfolding expect_adjust expect_pair edited expect_cell
+law-row_in_removed_band_dies xs a c b p k d ys ce unq inside = grind (law-adjust_cell xs a c b (k + p) ys ce (Remove p d))
+
+pub law-col_behind_removed_band_moves_back :
+    (before : ListTok) (ac : Bool) (n : ℕ) (ar : Bool) (r : ℕ) (after : ListTok) (at by : ℕ)
+    → qual_after before false ≡ false
+    → ltb n at ≡ false
+    → spec_in_grid n r ≡ true
+    → List_get_Tok
+        (adjust (List_append_Tok before (ConTok (Cell ac (by + n) ar r) after)) (Remove at by) Same)
+        (List_length_Tok before)
+      ≡ SomeTok (Cell ac n ar r)
+unfolding expect_adjust expect_pair edited expect_cell
+law-col_behind_removed_band_moves_back xs a n b r ys p d unq behind ok = grind (law-adjust_cell xs a (d + n) b r ys (Remove p d) Same)
+
+pub law-row_behind_removed_band_moves_back :
+    (before : ListTok) (ac : Bool) (c : ℕ) (ar : Bool) (n : ℕ) (after : ListTok) (at by : ℕ)
+    → qual_after before false ≡ false
+    → ltb n at ≡ false
+    → spec_in_grid c n ≡ true
+    → List_get_Tok
+        (adjust (List_append_Tok before (ConTok (Cell ac c ar (by + n)) after)) Same (Remove at by))
+        (List_length_Tok before)
+      ≡ SomeTok (Cell ac c ar n)
+unfolding expect_adjust expect_pair edited expect_cell
+law-row_behind_removed_band_moves_back xs a c b n ys p d unq behind ok = grind (law-adjust_cell xs a c b (d + n) ys Same (Remove p d))
+
+pub law-offset_no_band_moves_up :
+    (before : ListTok) (c r : ℕ) (after : ListTok) (dc dr : ℕ)
+    → spec_in_grid (dc + c) (dr + r) ≡ true
+    → List_get_Tok
+        (offset (List_append_Tok before (ConTok (Cell false c false r) after)) (Up dc) (Up dr) NoneBand)
+        (List_length_Tok before)
+      ≡ SomeTok (Cell false (dc + c) false (dr + r))
+unfolding expect_offset expect_cell shifted spec_in_band
+law-offset_no_band_moves_up xs c r ys dc dr ok = grind (law-offset_cell xs false c false r ys (Up dc) (Up dr) NoneBand)
+
+pub law-offset_outside_band_stays :
+    (before : ListTok) (ac : Bool) (c : ℕ) (ar : Bool) (r : ℕ) (after : ListTok) (cols rows : Shift)
+      (left right top bottom : ℕ)
+    → (ltb c left || (ltb right c || (ltb r top || ltb bottom r))) ≡ true
+    → spec_in_grid c r ≡ true
+    → List_get_Tok
+        (offset (List_append_Tok before (ConTok (Cell ac c ar r) after)) cols rows (SomeBand (MkBand left right top bottom)))
+        (List_length_Tok before)
+      ≡ SomeTok (Cell ac c ar r)
+unfolding expect_offset expect_cell shifted spec_in_band
+law-offset_outside_band_stays xs a c z r ys cs rs l u t v outside ok = grind (law-offset_cell xs a c z r ys cs rs (SomeBand (MkBand l u t v)))
+
+pub law-offset_band_left_edge :
+    (before : ListTok) (left right top r bottom : ℕ) (after : ListTok) (dc dr : ℕ)
+    → qual_after before false ≡ false
+    → leb left right ≡ true
+    → leb top r ≡ true
+    → leb r bottom ≡ true
+    → spec_in_grid (dc + left) (dr + r) ≡ true
+    → List_get_Tok
+        (offset (List_append_Tok before (ConTok (Cell false left false r) after)) (Up dc) (Up dr) (SomeBand (MkBand left right top bottom)))
+        (List_length_Tok before)
+      ≡ SomeTok (Cell false (dc + left) false (dr + r))
+unfolding expect_offset expect_cell shifted spec_in_band
+law-offset_band_left_edge xs l u t r v ys dc dr unq h1 h2 h3 ok = grind (law-offset_cell xs false l false r ys (Up dc) (Up dr) (SomeBand (MkBand l u t v)))
+
+pub law-offset_band_right_edge :
+    (before : ListTok) (left right top r bottom : ℕ) (after : ListTok) (dc dr : ℕ)
+    → qual_after before false ≡ false
+    → leb left right ≡ true
+    → leb top r ≡ true
+    → leb r bottom ≡ true
+    → spec_in_grid (dc + right) (dr + r) ≡ true
+    → List_get_Tok
+        (offset (List_append_Tok before (ConTok (Cell false right false r) after)) (Up dc) (Up dr) (SomeBand (MkBand left right top bottom)))
+        (List_length_Tok before)
+      ≡ SomeTok (Cell false (dc + right) false (dr + r))
+unfolding expect_offset expect_cell shifted spec_in_band
+law-offset_band_right_edge xs l u t r v ys dc dr unq h1 h2 h3 ok = grind (law-offset_cell xs false u false r ys (Up dc) (Up dr) (SomeBand (MkBand l u t v)))
+
+pub law-offset_band_top_edge :
+    (before : ListTok) (left c right top bottom : ℕ) (after : ListTok) (dc dr : ℕ)
+    → qual_after before false ≡ false
+    → leb left c ≡ true
+    → leb c right ≡ true
+    → leb top bottom ≡ true
+    → spec_in_grid (dc + c) (dr + top) ≡ true
+    → List_get_Tok
+        (offset (List_append_Tok before (ConTok (Cell false c false top) after)) (Up dc) (Up dr) (SomeBand (MkBand left right top bottom)))
+        (List_length_Tok before)
+      ≡ SomeTok (Cell false (dc + c) false (dr + top))
+unfolding expect_offset expect_cell shifted spec_in_band
+law-offset_band_top_edge xs l c u t v ys dc dr unq h1 h2 h3 ok = grind (law-offset_cell xs false c false t ys (Up dc) (Up dr) (SomeBand (MkBand l u t v)))
+
+pub law-offset_band_bottom_edge :
+    (before : ListTok) (left c right top bottom : ℕ) (after : ListTok) (dc dr : ℕ)
+    → qual_after before false ≡ false
+    → leb left c ≡ true
+    → leb c right ≡ true
+    → leb top bottom ≡ true
+    → spec_in_grid (dc + c) (dr + bottom) ≡ true
+    → List_get_Tok
+        (offset (List_append_Tok before (ConTok (Cell false c false bottom) after)) (Up dc) (Up dr) (SomeBand (MkBand left right top bottom)))
+        (List_length_Tok before)
+      ≡ SomeTok (Cell false (dc + c) false (dr + bottom))
+unfolding expect_offset expect_cell shifted spec_in_band
+law-offset_band_bottom_edge xs l c u t v ys dc dr unq h1 h2 h3 ok = grind (law-offset_cell xs false c false v ys (Up dc) (Up dr) (SomeBand (MkBand l u t v)))
+
+-- The second pass must see the same qualification at each input. A local
+-- premise P is threaded down the original suffix; its content differs for
+-- inverse edits, row-only edits, and addition of offsets.
+pub scan-fuse : (f g k : Bool → Tok → Tok) (P : ListTok → Bool → Type 0)
+    (state : (q : Bool) (t : Tok) → next_q (f q t) q ≡ next_q t q)
+    (step : (q : Bool) (h : Tok) (ts : ListTok) → P (ConTok h ts) q
+          → (g q (f q h) ≡ k q h) × P ts (next_q h q))
+    (xs : ListTok) (q : Bool) → P xs q → scan g (scan f xs q) q ≡ scan k xs q
+unfolding scan
+scan-fuse f g k P state step NilTok q inv = refl
+scan-fuse f g k P state step (ConTok h ts) q inv =
+    let p = step q h ts inv in
+    ap₂ ConTok p.0
+        (ap (scan g (scan f ts (next_q h q))) (state q h)
+         ∙ scan-fuse f g k P state step ts (next_q h q) p.1)
+
+abbrev pub unchanged : Bool → Tok → Tok
+unchanged q t = t
+
+pub scan-id : (xs : ListTok) (q : Bool) → scan unchanged xs q ≡ xs
+unfolding scan
+scan-id NilTok q = refl
+scan-id (ConTok h ts) q = ap (ConTok h) (scan-id ts (next_q h q))
+
+-- For a cell the loss predicate excludes Dead, not an arbitrary change of
+-- coordinates. Split off exactly its head and tail evidence.
+abbrev pub head-live : Tok → Tok → Bool
+head-live h z = none_left_grid (ConTok h NilTok) (ConTok z NilTok)
+
+pub live-split : (h z : Tok) (xs ys : ListTok)
+    → none_left_grid (ConTok h xs) (ConTok z ys) ≡ true
+    → (head-live h z ≡ true) × (none_left_grid xs ys ≡ true)
+unfolding none_left_grid
+live-split (Cell a c b r) (Cell v w j k) xs ys inv = (grind, grind)
+live-split (Cell a c b r) Bang xs ys inv = (grind, grind)
+live-split (Cell a c b r) Colon xs ys inv = (grind, grind)
+live-split (Cell a c b r) Sign xs ys inv = (grind, grind)
+live-split (Cell a c b r) Other xs ys inv = (grind, grind)
+live-split (Cell a c b r) Dead xs ys inv = (grind, grind)
+live-split Bang z xs ys inv = (grind, grind)
+live-split Colon z xs ys inv = (grind, grind)
+live-split Sign z xs ys inv = (grind, grind)
+live-split Other z xs ys inv = (grind, grind)
+live-split Dead z xs ys inv = (grind, grind)
+
+pub grid-state : (q a : Bool) (c : ℕ) (b : Bool) (r : ℕ) → next_q (grid_cell a c b r) q ≡ q
+unfolding grid_cell grid_cell_if
+grid-state q a c b r = grind
+
+pub pair-state : (q a b : Bool) (mc mr : MaybeNat) → next_q (adjust_pair mc mr a b) q ≡ q
+unfolding adjust_pair
+pair-state q a b NoneNat mr = refl
+pair-state q a b (SomeNat c) NoneNat = refl
+pair-state q a b (SomeNat c) (SomeNat r) = grid-state q a c b r
+
+pub adj-state : (ce re : Edit) (q : Bool) (h : Tok) → next_q (adj ce re q h) q ≡ next_q h q
+unfolding adjust_cell
+adj-state ce re true (Cell a c b r) = grid-state true a c b r
+adj-state ce re false (Cell a c b r) = pair-state false a b (edit_axis ce c) (edit_axis re r)
+adj-state ce re q Bang = refl
+adj-state ce re q Colon = refl
+adj-state ce re q Sign = refl
+adj-state ce re q Other = refl
+adj-state ce re q Dead = refl
+
+pub off-state : (cs rs : Shift) (b : MaybeBand) (q : Bool) (h : Tok) → next_q (off cs rs b q h) q ≡ next_q h q
+unfolding offset_cell_if grid_cell grid_cell_if
+off-state cs rs b q (Cell a c z r) = grind
+off-state cs rs b q Bang = refl
+off-state cs rs b q Colon = refl
+off-state cs rs b q Sign = refl
+off-state cs rs b q Other = refl
+off-state cs rs b q Dead = refl
+
+pub undo-axis : (n at by : ℕ) → remove_axis (insert_axis n at by) at by ≡ SomeNat n
+unfolding insert_axis insert_axis_if remove_axis remove_axis_if remove_axis_past
+undo-axis n at by = grind
+
+pub insert-undo-one : (k u l v : ℕ) (q : Bool) (h : Tok)
+    → tok_in_grid h ≡ true → head-live h (adj (Insert k u) (Insert l v) q h) ≡ true
+    → adj (Remove k u) (Remove l v) q (adj (Insert k u) (Insert l v) q h) ≡ h
+unfolding tok_in_grid none_left_grid adjust_cell adjust_pair edit_axis grid_cell grid_cell_if in_grid spec_in_grid
+insert-undo-one k u l v true (Cell a c b r) ok live = grind
+insert-undo-one k u l v false (Cell a c b r) ok live = grind (undo-axis c k u, undo-axis r l v)
+insert-undo-one k u l v q Bang ok live = refl
+insert-undo-one k u l v q Colon ok live = refl
+insert-undo-one k u l v q Sign ok live = refl
+insert-undo-one k u l v q Other ok live = refl
+insert-undo-one k u l v q Dead ok live = refl
+
+-- A row insertion cannot move a positive row above the top; there is no
+-- upper row bound. This is why the row-only law needs no no-loss premise.
+pub row-undo-one : (k u : ℕ) (q : Bool) (h : Tok)
+    → tok_in_grid h ≡ true → adj Same (Remove k u) q (adj Same (Insert k u) q h) ≡ h
+unfolding tok_in_grid adjust_cell adjust_pair edit_axis grid_cell grid_cell_if in_grid spec_in_grid insert_axis insert_axis_if
+row-undo-one k u true (Cell a c b r) ok = grind
+row-undo-one k u false (Cell a c b r) ok = grind (undo-axis r k u)
+row-undo-one k u q Bang ok = refl
+row-undo-one k u q Colon ok = refl
+row-undo-one k u q Sign ok = refl
+row-undo-one k u q Other ok = refl
+row-undo-one k u q Dead ok = refl
+
+pub up-down-one : (dc dr : ℕ) (q : Bool) (h : Tok) → tok_in_grid h ≡ true
+    → head-live h (off (Up dc) (Up dr) NoneBand q h) ≡ true
+    → off (Down dc) (Down dr) NoneBand q (off (Up dc) (Up dr) NoneBand q h) ≡ h
+unfolding tok_in_grid none_left_grid offset_cell_if grid_cell grid_cell_if in_grid spec_in_grid shift_leg shift_nat
+up-down-one dc dr q (Cell false c false r) ok live = grind
+up-down-one dc dr q (Cell false c true r) ok live = grind
+up-down-one dc dr q (Cell true c false r) ok live = grind
+up-down-one dc dr q (Cell true c true r) ok live = grind
+up-down-one dc dr q Bang ok live = refl
+up-down-one dc dr q Colon ok live = refl
+up-down-one dc dr q Sign ok live = refl
+up-down-one dc dr q Other ok live = refl
+up-down-one dc dr q Dead ok live = refl
+
+pub up-plus-one : (dc dr ec er : ℕ) (q : Bool) (h : Tok)
+    → head-live h (off (Up dc) (Up dr) NoneBand q h) ≡ true
+    → off (Up ec) (Up er) NoneBand q (off (Up dc) (Up dr) NoneBand q h)
+      ≡ off (Up (dc + ec)) (Up (dr + er)) NoneBand q h
+unfolding none_left_grid offset_cell_if grid_cell grid_cell_if in_grid shift_leg shift_nat
+up-plus-one dc dr ec er q (Cell false c false r) live = grind
+up-plus-one dc dr ec er q (Cell false c true r) live = grind
+up-plus-one dc dr ec er q (Cell true c false r) live = grind
+up-plus-one dc dr ec er q (Cell true c true r) live = grind
+up-plus-one dc dr ec er q Bang live = refl
+up-plus-one dc dr ec er q Colon live = refl
+up-plus-one dc dr ec er q Sign live = refl
+up-plus-one dc dr ec er q Other live = refl
+up-plus-one dc dr ec er q Dead live = refl
+
+abbrev pub safe-prefix : (Bool → Tok → Tok) → ListTok → Bool → Type 0
+safe-prefix f xs q = (all_in_grid xs ≡ true) × (none_left_grid xs (scan f xs q) ≡ true)
+
+pub undo-step : (f g : Bool → Tok → Tok)
+    (one : (q : Bool) (h : Tok) → tok_in_grid h ≡ true → head-live h (f q h) ≡ true → g q (f q h) ≡ h)
+    (q : Bool) (h : Tok) (ts : ListTok) → safe-prefix f (ConTok h ts) q
+    → (g q (f q h) ≡ unchanged q h) × safe-prefix f ts (next_q h q)
+unfolding scan all_in_grid
+undo-step f g one q h ts inv =
+    let tail = live-split h (f q h) ts (scan f ts (next_q h q)) inv.1 in
+    (one q h (grind (inv.0)) tail.0, (grind (inv.0), tail.1))
+
+pub scan-undo : (f g : Bool → Tok → Tok)
+    (state : (q : Bool) (h : Tok) → next_q (f q h) q ≡ next_q h q)
+    (one : (q : Bool) (h : Tok) → tok_in_grid h ≡ true → head-live h (f q h) ≡ true → g q (f q h) ≡ h)
+    (xs : ListTok) (q : Bool) → safe-prefix f xs q → scan g (scan f xs q) q ≡ xs
+scan-undo f g st one xs q inv =
+    scan-fuse f g unchanged (safe-prefix f) st (undo-step f g one) xs q inv ∙ scan-id xs q
+
+pub row-step : (k u : ℕ) (q : Bool) (h : Tok) (ts : ListTok) → all_in_grid (ConTok h ts) ≡ true
+    → (adj Same (Remove k u) q (adj Same (Insert k u) q h) ≡ h) × (all_in_grid ts ≡ true)
+unfolding all_in_grid
+row-step k u q h ts inv = (row-undo-one k u q h grind, grind)
+
+pub plus-step : (dc dr ec er : ℕ) (q : Bool) (h : Tok) (ts : ListTok)
+    → none_left_grid (ConTok h ts) (scan (off (Up dc) (Up dr) NoneBand) (ConTok h ts) q) ≡ true
+    → (off (Up ec) (Up er) NoneBand q (off (Up dc) (Up dr) NoneBand q h)
+       ≡ off (Up (dc + ec)) (Up (dr + er)) NoneBand q h)
+      × (none_left_grid ts (scan (off (Up dc) (Up dr) NoneBand) ts (next_q h q)) ≡ true)
+unfolding scan
+plus-step dc dr ec er q h ts inv =
+    let keep = live-split h (off (Up dc) (Up dr) NoneBand q h) ts (scan (off (Up dc) (Up dr) NoneBand) ts (next_q h q)) inv in
+    (up-plus-one dc dr ec er q h keep.0, keep.1)
+
+pub twice-adjust : (xs : ListTok) (ce re ci ri : Edit)
+    → adjust (adjust xs ce re) ci ri ≡ scan (adj ci ri) (scan (adj ce re) xs false) false
+twice-adjust xs ce re ci ri = adjust-forward (adjust xs ce re) ci ri
+    ∙ ap (λ z. scan (adj ci ri) z false) (adjust-forward xs ce re)
+
+pub twice-offset : (xs : ListTok) (cs rs ct rt : Shift)
+    → offset (offset xs cs rs NoneBand) ct rt NoneBand
+      ≡ scan (off ct rt NoneBand) (scan (off cs rs NoneBand) xs false) false
+twice-offset xs cs rs ct rt = offset-forward (offset xs cs rs NoneBand) ct rt NoneBand
+    ∙ ap (λ z. scan (off ct rt NoneBand) z false) (offset-forward xs cs rs NoneBand)
+
+pub law-insert_then_remove_restores :
+    (ts : ListTok) (at_c by_c at_r by_r : ℕ)
+    → all_in_grid ts ≡ true
+    → none_left_grid ts (adjust ts (Insert at_c by_c) (Insert at_r by_r)) ≡ true
+    → adjust (adjust ts (Insert at_c by_c) (Insert at_r by_r)) (Remove at_c by_c) (Remove at_r by_r) ≡ ts
+law-insert_then_remove_restores xs k u l v ok live =
+    let f = adj (Insert k u) (Insert l v) in
+    twice-adjust xs (Insert k u) (Insert l v) (Remove k u) (Remove l v)
+    ∙ scan-undo f (adj (Remove k u) (Remove l v)) (adj-state (Insert k u) (Insert l v))
+        (insert-undo-one k u l v) xs false
+        (ok, ap (none_left_grid xs) (sym (adjust-forward xs (Insert k u) (Insert l v))) ∙ live)
+
+pub law-insert_rows_then_remove_restores :
+    (ts : ListTok) (at by : ℕ)
+    → all_in_grid ts ≡ true
+    → adjust (adjust ts Same (Insert at by)) Same (Remove at by) ≡ ts
+law-insert_rows_then_remove_restores xs k u ok =
+    twice-adjust xs Same (Insert k u) Same (Remove k u)
+    ∙ scan-fuse (adj Same (Insert k u)) (adj Same (Remove k u)) unchanged
+        (λ ts q. all_in_grid ts ≡ true) (adj-state Same (Insert k u)) (row-step k u) xs false ok
+    ∙ scan-id xs false
+
+pub law-offset_up_then_down_restores :
+    (ts : ListTok) (dc dr : ℕ)
+    → all_in_grid ts ≡ true
+    → none_left_grid ts (offset ts (Up dc) (Up dr) NoneBand) ≡ true
+    → offset (offset ts (Up dc) (Up dr) NoneBand) (Down dc) (Down dr) NoneBand ≡ ts
+law-offset_up_then_down_restores xs dc dr ok live =
+    twice-offset xs (Up dc) (Up dr) (Down dc) (Down dr)
+    ∙ scan-undo (off (Up dc) (Up dr) NoneBand) (off (Down dc) (Down dr) NoneBand)
+        (off-state (Up dc) (Up dr) NoneBand) (up-down-one dc dr) xs false
+        (ok, ap (none_left_grid xs) (sym (offset-forward xs (Up dc) (Up dr) NoneBand)) ∙ live)
+
+pub law-offset_up_adds :
+    (ts : ListTok) (dc1 dr1 dc2 dr2 : ℕ)
+    → none_left_grid ts (offset ts (Up dc1) (Up dr1) NoneBand) ≡ true
+    → offset (offset ts (Up dc1) (Up dr1) NoneBand) (Up dc2) (Up dr2) NoneBand
+      ≡ offset ts (Up (dc1 + dc2)) (Up (dr1 + dr2)) NoneBand
+law-offset_up_adds xs dc dr ec er live =
+    let f = off (Up dc) (Up dr) NoneBand in
+    twice-offset xs (Up dc) (Up dr) (Up ec) (Up er)
+    ∙ scan-fuse f (off (Up ec) (Up er) NoneBand) (off (Up (dc + ec)) (Up (dr + er)) NoneBand)
+        (λ ts q. none_left_grid ts (scan f ts q) ≡ true) (off-state (Up dc) (Up dr) NoneBand)
+        (plus-step dc dr ec er) xs false (ap (none_left_grid xs) (sym (offset-forward xs (Up dc) (Up dr) NoneBand)) ∙ live)
+    ∙ sym (offset-forward xs (Up (dc + ec)) (Up (dr + er)) NoneBand)
+
+-- Drop the consumed prefix, optionally skipping i more entries. This
+-- removes any dependence on the prefix except its qualification bit.
+pub adjust-drop : (xs ys : ListTok) (ce re : Edit) (i : ℕ)
+    → List_drop_Tok (adjust (List_append_Tok xs ys) ce re) (List_length_Tok xs + i)
+      ≡ List_drop_Tok (scan (adj ce re) ys (qual_after xs false)) i
+adjust-drop xs ys ce re i =
+    ap (λ z. List_drop_Tok z (List_length_Tok xs + i)) (adjust-forward (List_append_Tok xs ys) ce re)
+    ∙ scan-drop xs (adj ce re) false ys i
+
+pub offset-drop : (xs ys : ListTok) (cs rs : Shift) (b : MaybeBand) (i : ℕ)
+    → List_drop_Tok (offset (List_append_Tok xs ys) cs rs b) (List_length_Tok xs + i)
+      ≡ List_drop_Tok (scan (off cs rs b) ys (qual_after xs false)) i
+offset-drop xs ys cs rs b i =
+    ap (λ z. List_drop_Tok z (List_length_Tok xs + i)) (offset-forward (List_append_Tok xs ys) cs rs b)
+    ∙ scan-drop xs (off cs rs b) false ys i
+
+pub replace-drop : (xs ys : ListRef) (i : ℕ)
+    → List_drop_MaybeTok (replace (List_append_Ref xs ys)) (List_length_Ref xs + i)
+      ≡ List_drop_MaybeTok (ref-scan ys (ref_qual_after xs false)) i
+replace-drop xs ys i =
+    ap (λ z. List_drop_MaybeTok z (List_length_Ref xs + i)) (replace-forward (List_append_Ref xs ys)) ∙ refs-drop xs false ys i
+
+abbrev pub segment : Tok → Tok → ListTok → ListTok
+segment x y ts = ConTok Bang (ConTok x (ConTok Colon (ConTok y ts)))
+
+abbrev pub ref-segment : MaybeSpot → Tok → MaybeSpot → MaybeSpot → Tok → MaybeSpot → ListRef → ListRef
+ref-segment d0 x d1 d2 y d3 ts = ConRef (MkRef Bang d0) (ConRef (MkRef x d1) (ConRef (MkRef Colon d2) (ConRef (MkRef y d3) ts)))
+
+pub law-adjust_keeps_qualified_range :
+    (before : ListTok) (ac1 : Bool) (c1 : ℕ) (ar1 : Bool) (r1 : ℕ) (ac2 : Bool) (c2 : ℕ) (ar2 : Bool) (r2 : ℕ)
+      (rest : ListTok) (cols rows : Edit)
+    → spec_in_grid c1 r1 ≡ true
+    → spec_in_grid c2 r2 ≡ true
+    → List_take_Tok
+        (List_drop_Tok (adjust (List_append_Tok before (ConTok Bang (ConTok (Cell ac1 c1 ar1 r1) (ConTok Colon (ConTok (Cell ac2 c2 ar2 r2) rest))))) cols rows) (List_length_Tok before))
+        4
+      ≡ ConTok Bang (ConTok (Cell ac1 c1 ar1 r1) (ConTok Colon (ConTok (Cell ac2 c2 ar2 r2) NilTok)))
+unfolding scan List_drop_Tok List_take_Tok adjust_cell grid_cell grid_cell_if in_grid spec_in_grid
+law-adjust_keeps_qualified_range xs a c b r e k z v ys ce re ok1 ok2 =
+    grind (adjust-drop xs (segment (Cell a c b r) (Cell e k z v) ys) ce re 0, take-zero-tok (scan (adj ce re) ys true))
+
+pub law-offset_band_keeps_qualified_range :
+    (before : ListTok) (ac1 : Bool) (c1 : ℕ) (ar1 : Bool) (r1 : ℕ) (ac2 : Bool) (c2 : ℕ) (ar2 : Bool) (r2 : ℕ)
+      (rest : ListTok) (cols rows : Shift) (band : Band)
+    → spec_in_grid c1 r1 ≡ true
+    → spec_in_grid c2 r2 ≡ true
+    → List_take_Tok
+        (List_drop_Tok (offset (List_append_Tok before (ConTok Bang (ConTok (Cell ac1 c1 ar1 r1) (ConTok Colon (ConTok (Cell ac2 c2 ar2 r2) rest))))) cols rows (SomeBand band)) (List_length_Tok before))
+        4
+      ≡ ConTok Bang (ConTok (Cell ac1 c1 ar1 r1) (ConTok Colon (ConTok (Cell ac2 c2 ar2 r2) NilTok)))
+unfolding scan List_drop_Tok List_take_Tok offset_cell_if grid_cell grid_cell_if in_grid spec_in_grid
+law-offset_band_keeps_qualified_range xs a c b r e k z v ys cs rs band ok1 ok2 =
+    grind (offset-drop xs (segment (Cell a c b r) (Cell e k z v) ys) cs rs (SomeBand band) 0, take-zero-tok (scan (off cs rs (SomeBand band)) ys true))
+
+pub law-replace_keeps_qualified_range :
+    (before : ListRef) (to0 : MaybeSpot) (ac1 : Bool) (c1 : ℕ) (ar1 : Bool) (r1 : ℕ) (to1 to2 : MaybeSpot)
+      (ac2 : Bool) (c2 : ℕ) (ar2 : Bool) (r2 : ℕ) (to3 : MaybeSpot) (rest : ListRef)
+    → List_take_MaybeTok
+        (List_drop_MaybeTok (replace (List_append_Ref before (ConRef (MkRef Bang to0) (ConRef (MkRef (Cell ac1 c1 ar1 r1) to1) (ConRef (MkRef Colon to2) (ConRef (MkRef (Cell ac2 c2 ar2 r2) to3) rest)))))) (List_length_Ref before))
+        4
+      ≡ ConMaybeTok NoneTok (ConMaybeTok NoneTok (ConMaybeTok NoneTok (ConMaybeTok NoneTok NilMaybeTok)))
+unfolding ref-scan List_drop_MaybeTok List_take_MaybeTok replace_step replace_cell
+law-replace_keeps_qualified_range xs d0 a c b r d1 d2 e k z v d3 ys =
+    grind (replace-drop xs (ref-segment d0 (Cell a c b r) d1 d2 (Cell e k z v) d3 ys) 0, take-zero-opt (ref-scan ys true))
+
+pub law-sign_ends_qualification_adjust :
+    (before rest : ListTok) (cols rows : Edit)
+    → List_drop_Tok
+        (adjust (List_append_Tok before (ConTok Sign rest)) cols rows)
+        (List_length_Tok before + 1)
+      ≡ adjust rest cols rows
+unfolding scan List_drop_Tok
+law-sign_ends_qualification_adjust xs ys ce re = adjust-drop xs (ConTok Sign ys) ce re 1
+    ∙ drop-zero-tok (scan (adj ce re) ys false) ∙ sym (adjust-forward ys ce re)
+
+pub law-sign_ends_qualification_offset :
+    (before rest : ListTok) (cols rows : Shift) (band : MaybeBand)
+    → List_drop_Tok
+        (offset (List_append_Tok before (ConTok Sign rest)) cols rows band)
+        (List_length_Tok before + 1)
+      ≡ offset rest cols rows band
+unfolding scan List_drop_Tok
+law-sign_ends_qualification_offset xs ys cs rs b = offset-drop xs (ConTok Sign ys) cs rs b 1
+    ∙ drop-zero-tok (scan (off cs rs b) ys false) ∙ sym (offset-forward ys cs rs b)
+
+pub law-sign_ends_qualification_replace :
+    (before : ListRef) (to : MaybeSpot) (rest : ListRef)
+    → List_drop_MaybeTok
+        (replace (List_append_Ref before (ConRef (MkRef Sign to) rest)))
+        (List_length_Ref before + 1)
+      ≡ replace rest
+unfolding ref-scan List_drop_MaybeTok
+law-sign_ends_qualification_replace xs d ys = replace-drop xs (ConRef (MkRef Sign d) ys) 1
+    ∙ drop-zero-opt (ref-scan ys false) ∙ sym (replace-forward ys)
+
+-- Grid validity is checked even when qualification or a lock inhibits
+-- moving a coordinate. Dead and all non-cell tokens are already valid.
+pub grid-valid : (a : Bool) (c : ℕ) (b : Bool) (r : ℕ) → tok_in_grid (grid_cell a c b r) ≡ true
+unfolding tok_in_grid grid_cell grid_cell_if in_grid spec_in_grid
+grid-valid a c b r = grind
+
+pub pair-valid : (mc mr : MaybeNat) (a b : Bool) → tok_in_grid (adjust_pair mc mr a b) ≡ true
+unfolding tok_in_grid adjust_pair
+pair-valid NoneNat mr a b = refl
+pair-valid (SomeNat c) NoneNat a b = refl
+pair-valid (SomeNat c) (SomeNat r) a b = grid-valid a c b r
+
+pub adj-valid : (ce re : Edit) (q : Bool) (h : Tok) → tok_in_grid (adj ce re q h) ≡ true
+unfolding tok_in_grid adjust_cell
+adj-valid ce re true (Cell a c b r) = grid-valid a c b r
+adj-valid ce re false (Cell a c b r) = pair-valid (edit_axis ce c) (edit_axis re r) a b
+adj-valid ce re q Bang = refl
+adj-valid ce re q Colon = refl
+adj-valid ce re q Sign = refl
+adj-valid ce re q Other = refl
+adj-valid ce re q Dead = refl
+
+pub off-valid : (cs rs : Shift) (band : MaybeBand) (q : Bool) (h : Tok) → tok_in_grid (off cs rs band q h) ≡ true
+unfolding tok_in_grid offset_cell_if grid_cell grid_cell_if in_grid spec_in_grid
+off-valid cs rs band q (Cell a c b r) = grind
+off-valid cs rs band q Bang = refl
+off-valid cs rs band q Colon = refl
+off-valid cs rs band q Sign = refl
+off-valid cs rs band q Other = refl
+off-valid cs rs band q Dead = refl
+
+pub scan-grid : (f : Bool → Tok → Tok) (valid : (q : Bool) (h : Tok) → tok_in_grid (f q h) ≡ true)
+    (xs : ListTok) (q : Bool) → all_in_grid (scan f xs q) ≡ true
+unfolding all_in_grid scan
+scan-grid f valid NilTok q = refl
+scan-grid f valid (ConTok h ts) q = ap₂ ◌&&◌ (valid q h) (scan-grid f valid ts (next_q h q))
+
+pub law-adjust_stays_in_grid :
+    (ts : ListTok) (cols rows : Edit)
+    → all_in_grid (adjust ts cols rows) ≡ true
+law-adjust_stays_in_grid xs ce re = ap all_in_grid (adjust-forward xs ce re) ∙ scan-grid (adj ce re) (adj-valid ce re) xs false
+
+pub law-offset_stays_in_grid :
+    (ts : ListTok) (cols rows : Shift) (band : MaybeBand)
+    → all_in_grid (offset ts cols rows band) ≡ true
+law-offset_stays_in_grid xs cs rs b = ap all_in_grid (offset-forward xs cs rs b) ∙ scan-grid (off cs rs b) (off-valid cs rs b) xs false
+
+-- The same lockstep induction proves either generated two-list relation;
+-- the callback establishes the actual relation at this head, not just length.
+pub scan-pairs : (f : Bool → Tok → Tok) (rel : ListTok → ListTok → Bool)
+    (base : rel NilTok NilTok ≡ true)
+    (cons : (q : Bool) (h : Tok) (ts out : ListTok) → rel ts out ≡ true
+          → rel (ConTok h ts) (ConTok (f q h) out) ≡ true)
+    (xs : ListTok) (q : Bool) → rel xs (scan f xs q) ≡ true
+unfolding scan
+scan-pairs f rel base cons NilTok q = base
+scan-pairs f rel base cons (ConTok h ts) q =
+    cons q h ts (scan f ts (next_q h q)) (scan-pairs f rel base cons ts (next_q h q))
+
+pub grid-marks : (a : Bool) (c : ℕ) (b : Bool) (r x y : ℕ) (ts out : ListTok) → markers_kept ts out ≡ true
+    → markers_kept (ConTok (Cell a c b r) ts) (ConTok (grid_cell a x b y) out) ≡ true
+unfolding markers_kept grid_cell grid_cell_if Bool_cmp Cmp_is_eq
+grid-marks a c b r x y ts out ih = grind
+
+pub pair-marks : (a : Bool) (c : ℕ) (b : Bool) (r : ℕ) (mc mr : MaybeNat) (ts out : ListTok) → markers_kept ts out ≡ true
+    → markers_kept (ConTok (Cell a c b r) ts) (ConTok (adjust_pair mc mr a b) out) ≡ true
+unfolding markers_kept adjust_pair
+pair-marks a c b r NoneNat mr ts out ih = ih
+pair-marks a c b r (SomeNat x) NoneNat ts out ih = ih
+pair-marks a c b r (SomeNat x) (SomeNat y) ts out ih = grid-marks a c b r x y ts out ih
+
+pub adj-marks : (ce re : Edit) (q : Bool) (h : Tok) (ts out : ListTok) → markers_kept ts out ≡ true
+    → markers_kept (ConTok h ts) (ConTok (adj ce re q h) out) ≡ true
+unfolding markers_kept adjust_cell
+adj-marks ce re true (Cell a c b r) ts out ih = grid-marks a c b r c r ts out ih
+adj-marks ce re false (Cell a c b r) ts out ih = pair-marks a c b r (edit_axis ce c) (edit_axis re r) ts out ih
+adj-marks ce re q Bang ts out ih = ih
+adj-marks ce re q Colon ts out ih = ih
+adj-marks ce re q Sign ts out ih = ih
+adj-marks ce re q Other ts out ih = ih
+adj-marks ce re q Dead ts out ih = ih
+
+pub off-marks : (cs rs : Shift) (band : MaybeBand) (q : Bool) (h : Tok) (ts out : ListTok) → markers_kept ts out ≡ true
+    → markers_kept (ConTok h ts) (ConTok (off cs rs band q h) out) ≡ true
+unfolding markers_kept offset_cell_if
+off-marks cs rs band q (Cell a c b r) ts out ih =
+    grind (grid-marks a c b r c r ts out ih, grid-marks a c b r (shift_leg a cs c) (shift_leg b rs r) ts out ih)
+off-marks cs rs band q Bang ts out ih = ih
+off-marks cs rs band q Colon ts out ih = ih
+off-marks cs rs band q Sign ts out ih = ih
+off-marks cs rs band q Other ts out ih = ih
+off-marks cs rs band q Dead ts out ih = ih
+
+pub off-locked : (cs rs : Shift) (band : MaybeBand) (q : Bool) (h : Tok) (ts out : ListTok) → locked_axes_stay ts out ≡ true
+    → locked_axes_stay (ConTok h ts) (ConTok (off cs rs band q h) out) ≡ true
+unfolding locked_axes_stay offset_cell_if grid_cell grid_cell_if shift_leg
+off-locked cs rs band q (Cell false c false r) ts out ih = grind
+off-locked cs rs band q (Cell false c true r) ts out ih = grind
+off-locked cs rs band q (Cell true c false r) ts out ih = grind
+off-locked cs rs band q (Cell true c true r) ts out ih = grind
+off-locked cs rs band q Bang ts out ih = ih
+off-locked cs rs band q Colon ts out ih = ih
+off-locked cs rs band q Sign ts out ih = ih
+off-locked cs rs band q Other ts out ih = ih
+off-locked cs rs band q Dead ts out ih = ih
+
+pub ref-marks-step : (q : Bool) (h : Tok) (d : MaybeSpot) (ts : ListRef) (out : ListMaybeTok)
+    → replace_markers_kept ts out ≡ true
+    → replace_markers_kept (ConRef (MkRef h d) ts) (ConMaybeTok (replace_step q h d) out) ≡ true
+unfolding replace_markers_kept replace_step replace_cell Bool_cmp Cmp_is_eq
+ref-marks-step true (Cell a c b r) d ts out ih = ih
+ref-marks-step false (Cell a c b r) NoneSpot ts out ih = ih
+ref-marks-step false (Cell a c b r) (SomeSpot (MkSpot x y)) ts out ih = grind
+ref-marks-step q Bang d ts out ih = ih
+ref-marks-step q Colon d ts out ih = ih
+ref-marks-step q Sign d ts out ih = ih
+ref-marks-step q Other d ts out ih = ih
+ref-marks-step q Dead d ts out ih = ih
+
+pub refs-marks : (xs : ListRef) (q : Bool) → replace_markers_kept xs (ref-scan xs q) ≡ true
+unfolding replace_markers_kept ref-scan
+refs-marks NilRef q = refl
+refs-marks (ConRef (MkRef h d) ts) q = ref-marks-step q h d ts (ref-scan ts (next_q h q)) (refs-marks ts (next_q h q))
+
+pub law-adjust_keeps_markers :
+    (ts : ListTok) (cols rows : Edit)
+    → markers_kept ts (adjust ts cols rows) ≡ true
+unfolding markers_kept
+law-adjust_keeps_markers xs ce re = ap (markers_kept xs) (adjust-forward xs ce re)
+    ∙ scan-pairs (adj ce re) markers_kept refl (adj-marks ce re) xs false
+
+pub law-offset_keeps_markers :
+    (ts : ListTok) (cols rows : Shift) (band : MaybeBand)
+    → markers_kept ts (offset ts cols rows band) ≡ true
+unfolding markers_kept
+law-offset_keeps_markers xs cs rs b = ap (markers_kept xs) (offset-forward xs cs rs b)
+    ∙ scan-pairs (off cs rs b) markers_kept refl (off-marks cs rs b) xs false
+
+pub law-replace_keeps_markers :
+    (rs : ListRef)
+    → replace_markers_kept rs (replace rs) ≡ true
+law-replace_keeps_markers xs = ap (replace_markers_kept xs) (replace-forward xs) ∙ refs-marks xs false
+
+pub law-offset_keeps_locked_axes :
+    (ts : ListTok) (cols rows : Shift) (band : MaybeBand)
+    → locked_axes_stay ts (offset ts cols rows band) ≡ true
+unfolding locked_axes_stay
+law-offset_keeps_locked_axes xs cs rs b = ap (locked_axes_stay xs) (offset-forward xs cs rs b)
+    ∙ scan-pairs (off cs rs b) locked_axes_stay refl (off-locked cs rs b) xs false
+
+pub zero-leg : (s : Shift) (a : Bool) (n : ℕ) → is_zero_shift s ≡ true → shift_leg a s n ≡ n
+unfolding is_zero_shift shift_leg shift_nat
+zero-leg (Up zero) a n ok = grind
+zero-leg (Down zero) a n ok = grind
+zero-leg (Up (suc d)) a n ok = grind
+zero-leg (Down (suc d)) a n ok = grind
+
+pub zero-one : (cs rs : Shift) (band : MaybeBand) (q : Bool) (h : Tok)
+    → is_zero_shift cs ≡ true → is_zero_shift rs ≡ true → tok_in_grid h ≡ true → off cs rs band q h ≡ h
+unfolding tok_in_grid offset_cell_if grid_cell grid_cell_if in_grid spec_in_grid
+zero-one cs rs band q (Cell a c b r) hc hr ok = grind (zero-leg cs a c hc, zero-leg rs b r hr)
+zero-one cs rs band q Bang hc hr ok = refl
+zero-one cs rs band q Colon hc hr ok = refl
+zero-one cs rs band q Sign hc hr ok = refl
+zero-one cs rs band q Other hc hr ok = refl
+zero-one cs rs band q Dead hc hr ok = refl
+
+pub zero-scan : (xs : ListTok) (cs rs : Shift) (band : MaybeBand) (q : Bool)
+    → is_zero_shift cs ≡ true → is_zero_shift rs ≡ true → all_in_grid xs ≡ true → scan (off cs rs band) xs q ≡ xs
+unfolding scan all_in_grid
+zero-scan NilTok cs rs band q hc hr ok = refl
+zero-scan (ConTok h ts) cs rs band q hc hr ok =
+    ap₂ ConTok (zero-one cs rs band q h hc hr grind) (zero-scan ts cs rs band (next_q h q) hc hr grind)
+
+pub law-offset_zero_restores :
+    (ts : ListTok) (cols rows : Shift) (band : MaybeBand)
+    → is_zero_shift cols ≡ true
+    → is_zero_shift rows ≡ true
+    → all_in_grid ts ≡ true
+    → offset ts cols rows band ≡ ts
+law-offset_zero_restores xs cs rs b hc hr ok = offset-forward xs cs rs b ∙ zero-scan xs cs rs b false hc hr ok
