@@ -487,6 +487,57 @@ test("ColorChooser.GridMouseDown updates the arrow marker, message swatch, and f
   SC.Popup.Close();
 });
 
+test("ColorChooser moves only the selected channel while dragging from green to blue", async () => {
+  const SC = await fresh();
+  const id = "grid-channels";
+  mountHost(id, "div");
+  SC.Popup.Create("ColorChooser", id, {});
+  SC.Popup.Initialize(id, { attribs: {}, value: "rgb(31,128,240)" });
+  SC.Popup.CClick(id);
+  const grid = controlData(SC, id).grid;
+  if (!grid) throw new Error("expected grid to be populated");
+  const marker = (row: number, col: number) =>
+    gridEntry(SC, grid, row, col).ele.style.backgroundImage;
+  const chooser = SC.Popup.Types.ColorChooser;
+
+  // Non-palette inputs: 0x1F, 0x80 and 0xF0 start in distinct rows.
+  expect(marker(7, 3)).toContain("chooserarrow.gif");
+  expect(marker(0, 4)).toContain("chooserarrow.gif");
+  chooser.GridMouseDown(gridEvent({ type: "mousedown", clientX: 65, clientY: 45 }));
+  expect(SC.Popup.GetValue(id)).toBe("rgb(31,187,240)");
+  expect(marker(7, 3)).toBe("");
+  expect(marker(4, 3)).toContain("chooserarrow.gif");
+
+  chooser.GridMouseDown(gridEvent({ type: "mousemove", clientX: 85, clientY: 105 }));
+  expect(SC.Popup.GetValue(id)).toBe("rgb(31,187,85)");
+  expect(marker(0, 4)).toBe("");
+  expect(marker(10, 4)).toContain("chooserarrow.gif");
+  expect(marker(4, 3)).toContain("chooserarrow.gif");
+  expect(grid.msg.title).toBe("1FBB55");
+  SC.Popup.Close();
+});
+
+test("ColorChooser palette and grayscale swatches replace all three channels", async () => {
+  const SC = await fresh();
+  const id = "grid-swatches";
+  mountHost(id, "div");
+  SC.Popup.Create("ColorChooser", id, {});
+  SC.Popup.Initialize(id, { attribs: {}, value: "rgb(12,34,56)" });
+  SC.Popup.CClick(id);
+  const grid = controlData(SC, id).grid;
+  if (!grid) throw new Error("expected grid to be populated");
+  const chooser = SC.Popup.Types.ColorChooser;
+
+  // An asymmetric purple distinguishes each component of the preset.
+  expect(gridEntry(SC, grid, 13, 0).ele.title).toBe("CC44FF");
+  chooser.GridMouseDown(gridEvent({ type: "mousedown", clientX: 5, clientY: 135 }));
+  expect(SC.Popup.GetValue(id)).toBe("rgb(204,68,255)");
+  chooser.GridMouseDown(gridEvent({ type: "mouseup", clientX: 25, clientY: 65 }));
+  expect(SC.Popup.GetValue(id)).toBe("rgb(153,153,153)");
+  expect(grid.msg.title).toBe("999999");
+  SC.Popup.Close();
+});
+
 // -----------------------------------------------------------------------------
 // SetDisabled — real DOM assertions
 // -----------------------------------------------------------------------------
