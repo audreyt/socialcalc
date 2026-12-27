@@ -6,6 +6,18 @@ with the original 2007–2010 development log preserved verbatim at the bottom.
 
 
 ==============================================================================
+v3.3.3 — 2026-12-27
+==============================================================================
+
+- Publish the exact tarball from a successful tag build after manual approval.
+  Verify its bytes and all required reports from the same run attempt.
+- Prioritize fast contract tests during mutation testing. Balance the full
+  matrix by measured cost and compare each merged set of mutants with the
+  unsharded source before enforcing the original module thresholds.
+- Keep the 3.3.2 runtime and public API unchanged.
+
+
+==============================================================================
 v3.3.2 — 2026-12-27
 ==============================================================================
 

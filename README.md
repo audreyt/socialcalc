@@ -7,8 +7,10 @@ formatting, sheet commands, save/load support, and the UI used by
 
 See it in action at [ethercalc.net](https://ethercalc.net/).
 
-Version **3.3.2** preserves the top-left pivot header when saving,
-exporting CSV or copying a range, without requiring a refresh on load.
+Version **3.3.3** retains the 3.3.2 pivot header fix for saves, CSV and
+range copies. It changes how we test and publish the package, not the
+spreadsheet API. The release process verifies the same tarball before and
+after manual approval.
 Independent checks cover all 260 Bend kernel laws and the generated
 formula-reference JavaScript. Consumers do not need the proof tools.
 
@@ -525,19 +527,31 @@ test process without rebuilding or racing on the bundle. Because shipping
 sources are concatenated into a `vm.Script` bundle, source-to-test selection
 comes from `stryker-file.mjs`, not Vitest's import graph.
 
+In mutation runs only, Vitest tries the selected spreadsheet-control
+constructor, sheet static-table, or formula metadata contract before the
+heavier suites. The sequencer changes order without dropping tests.
+
 Modes:
 
 - `MUTATE_SCOPE=critical vp run mutate`: PR gate for `formula-parse.ts`,
   `formula-operand.ts`, and `formula-ref.ts` against a deterministic test set.
 - `MUTATE_TARGET=js/<module>.ts vp run mutate`: one module with its owned tests.
-- `vp run mutate:all`: all sixteen modules sequentially.
+- `vp run mutate:all`: fresh local measurement. It clears prior leg reports
+  and incremental caches, runs the CI matrix sequentially, then applies the
+  release gate to this run's reports.
 - `vp run mutate:file js/<module>.ts [start-end]`: sandboxed local iteration.
   A line-range run writes to `<module>-partial`, uses an exact-range cache,
   disables the full-module break floor, and cannot be release evidence.
-- `vp run mutate:release-gate`: validate fresh reports and measured baselines
-  for every module.
+- `vp run mutate:release-gate`: check existing reports against the registered
+  module baselines without running mutants.
 
-Current registered baselines (matching `stryker-mutation-baseline.json`,
+CI runs the same 29 legs, up to 20 at once. Its release gate accepts only
+artifacts from that `run_attempt`, merges shards per module, and matches the
+scored mutant identities against whole-file instrumentation. The
+[shard cuts](AGENTS.md#release-shards) and scheduling estimates do not measure
+a score or wall time; a new release result requires a fresh full candidate run.
+
+Registered baselines (from `stryker-mutation-baseline.json`,
 exact-module measurements from 2026-07-14 through 2026-12-27):
 
 | Module                            |   Score | Floor | Mutants | Measured   |
@@ -574,11 +588,12 @@ the registry is not an exclusion list.
 
 ## Release process
 
-A `v*` tag starts five independent gates in `.github/workflows/release.yml`:
+A push of `v<package.json version>` starts five independent gates in
+`.github/workflows/release.yml`:
 
 1. core typecheck/lint/build/test/credibility/formal/audit checks;
 2. merged coverage;
-3. full sixteen-module mutation testing (19 matrix legs);
+3. full sixteen-module mutation testing (29 matrix legs);
 4. Chromium/Firefox/WebKit Playwright tests; and
 5. the pinned EtherCalc candidate-tarball canary.
 
@@ -586,14 +601,28 @@ Packaging waits for all five, reruns the package contract, packs twice, rejects
 non-deterministic archives, and records SHA-256 plus npm integrity for one exact
 artifact. A tag push **does not publish**.
 
-Publishing is a separate manual dispatch against the real tag with confirmation
-`PUBLISH`, protected by the `npm-publish` GitHub Environment. It uses npm Trusted
-Publishing/OIDC without a stored token, stages and checksum-verifies a draft
-GitHub Release before the irreversible npm publish, verifies release
-immutability afterward, and finally installs the registry version for a real
-command/formula/save-load smoke test. The workflow header documents the required
-npm trusted-publisher, environment-reviewer, and GitHub release-immutability
-settings.
+To publish, select **the same tag** for a manual `release.yml` dispatch. Set
+`confirm` to exactly `PUBLISH` and `candidate_run_id` to the Actions run ID of
+the successful **tag push**. Leaving both inputs blank validates again but
+produces no promotable candidate. Eligibility starts with the first tag that
+contains this protocol; it does not apply retroactively. Finish promotion
+before the earliest full-matrix report expires (30-day retention), even though
+the release artifact is retained for 90 days.
+
+Review the read-only `preflight` summary before approving `npm-publish`.
+Preflight checks that all required jobs succeeded in one `run_attempt` and
+that the candidate and every mutation report came from that attempt. A partial
+rerun cannot reuse earlier legs. It downloads the full ZIP, checks its digest
+and entries, verifies the manifest against the tarball bytes, and checks the
+packed name and version. A wrong repository, workflow, tag or commit, a skipped gate, or
+missing, expired or ambiguous evidence stops promotion without repacking.
+
+After approval, the job verifies a fresh download against the approved identity
+and tarball SHA-256 before staging the draft. Before npm Trusted Publishing
+(OIDC, no stored token), it rechecks the live tag and GitHub's stored SHA-256
+for the raw `.tgz` and manifest; matching unpacked contents alone is not enough.
+It then verifies release immutability and smoke-tests the registry install.
+The workflow header lists the required repository and npm settings.
 
 The blocking audit rejects high/critical findings (currently 0 high, 0
 critical). Nine accepted moderate, development-only advisories across five
