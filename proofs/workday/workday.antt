@@ -1,0 +1,174 @@
+use Rattle.workday.specs as specs
+from RattleGenerated.Prelude use Bool, cond, eqb, false, leb, ltb, true, ℕ, ◌+◌, ◌*◌, ◌||◌, ◌≡◌
+from Prim.Native.Nat use zero, suc, ◌-◌
+from std.Path use refl
+
+-- The tail scan may already have found the date before it reaches this suffix.
+pub holiday-acc : (hs : specs.ListNat) (d : ℕ) (found : Bool)
+    → specs.is_holiday_go hs d found ≡ (found || specs.spec_mem d hs)
+unfolding specs.is_holiday_go specs.spec_mem
+holiday-acc specs.NilNat d found = grind
+holiday-acc (specs.ConNat x xs) d found =
+    grind (holiday-acc xs d (found || eqb d x))
+
+pub weekend-bit : (d m : ℕ)
+    → specs.mask_day_off m (specs.iso_dow d) ≡ specs.spec_mask_bit m (specs.spec_serial_dow d)
+unfolding specs.mask_day_off specs.pow2_dow specs.iso_dow specs.spec_mask_bit specs.spec_serial_dow
+weekend-bit d m = refl
+
+pub law-working_day_spec : (hs : specs.ListNat) (serial mask : ℕ)
+    → specs.is_working_day serial mask hs ≡ specs.spec_working serial mask hs
+unfolding specs.is_working_day_if
+law-working_day_spec hs d m = grind (weekend-bit d m, holiday-acc hs d false)
+
+pub law-working_day_holiday_blocks : (serial mask : ℕ) (hs : specs.ListNat)
+    → specs.is_working_day serial mask (specs.ConNat serial hs) ≡ false
+unfolding specs.spec_mem
+law-working_day_holiday_blocks d m hs = grind (law-working_day_spec (specs.ConNat d hs) d m)
+
+-- Relate the tail-recursive scan to the independent, head-first count.
+pub count-acc : (n d m : ℕ) (hs : specs.ListNat) (acc : ℕ)
+    → specs.networkdays_go n d m hs acc ≡ acc + specs.spec_count_working n d m hs
+unfolding specs.networkdays_go
+count-acc zero d m hs acc = grind
+count-acc (suc n) d m hs acc =
+    grind (law-working_day_spec hs d m,
+           count-acc n (d + 1) m hs (specs.inc_if_working (specs.is_working_day d m hs) acc))
+
+pub count-bound : (n d m : ℕ) (hs : specs.ListNat)
+    → leb (specs.spec_count_working n d m hs) n ≡ true
+count-bound zero d m hs = refl
+count-bound (suc n) d m hs = grind (count-bound n (d + 1) m hs)
+
+-- Appending the last day works for both NETWORKDAYS and a backward WORKDAY step.
+pub count-right : (n d m : ℕ) (hs : specs.ListNat)
+    → specs.spec_count_working (suc n) d m hs
+      ≡ specs.spec_count_working n d m hs + cond (specs.spec_working (d + n) m hs) 1 0
+count-right zero d m hs = grind
+count-right (suc n) d m hs = grind (count-right n (d + 1) m hs)
+
+pub law-networkdays_forward_spec : (a b mask : ℕ) (hs : specs.ListNat)
+    → ltb mask 127 ≡ true → leb a b ≡ true
+    → specs.networkdays_count a b mask hs
+      ≡ specs.SomeNetDays (specs.MkNetDays false (specs.spec_count_working (b - a + 1) a mask hs))
+unfolding specs.networkdays_count specs.networkdays_if specs.networkdays_dir
+law-networkdays_forward_spec a b m hs ok le = grind (count-acc (b - a + 1) a m hs 0)
+
+pub law-networkdays_backward_spec : (a b mask : ℕ) (hs : specs.ListNat)
+    → ltb mask 127 ≡ true → ltb b a ≡ true
+    → specs.networkdays_count a b mask hs
+      ≡ specs.SomeNetDays (specs.MkNetDays true (specs.spec_count_working (a - b + 1) b mask hs))
+unfolding specs.networkdays_count specs.networkdays_if specs.networkdays_dir
+law-networkdays_backward_spec a b m hs ok gt = grind (count-acc (a - b + 1) b m hs 0)
+
+pub law-networkdays_bound : (a b mask : ℕ) (hs : specs.ListNat) (neg : Bool) (c : ℕ)
+    → specs.networkdays_count a b mask hs ≡ specs.SomeNetDays (specs.MkNetDays neg c)
+    → leb c (specs.spec_abs_diff a b + 1) ≡ true
+unfolding specs.networkdays_count specs.networkdays_if specs.networkdays_dir specs.spec_abs_diff
+law-networkdays_bound a b m hs neg c h =
+    grind (count-acc (b - a + 1) a m hs 0, count-bound (b - a + 1) a m hs,
+           count-acc (a - b + 1) b m hs 0, count-bound (a - b + 1) b m hs)
+
+pub law-networkdays_same_day : (a mask : ℕ) (hs : specs.ListNat)
+    → ltb mask 127 ≡ true
+    → specs.networkdays_count a a mask hs
+      ≡ specs.SomeNetDays (specs.MkNetDays false (cond (specs.spec_working a mask hs) 1 0))
+law-networkdays_same_day a m hs ok =
+    grind (law-networkdays_forward_spec a a m hs ok grind, count-right zero a m hs)
+
+pub law-networkdays_add_right : (a b mask : ℕ) (hs : specs.ListNat)
+    → ltb mask 127 ≡ true → leb a b ≡ true
+    → specs.networkdays_count a (b + 1) mask hs
+      ≡ specs.SomeNetDays (specs.MkNetDays false
+          (specs.spec_count_working (b - a + 1) a mask hs + cond (specs.spec_working (b + 1) mask hs) 1 0))
+law-networkdays_add_right a b m hs ok le =
+    grind (law-networkdays_forward_spec a (b + 1) m hs ok grind,
+           count-right (b - a + 1) a m hs)
+
+-- A successful call passed the mask check. Expose its actual loop witness;
+-- the inductions below need no assumption about how much fuel is sufficient.
+pub step-success : (d n : ℕ) (dir : specs.Dir) (m : ℕ) (hs : specs.ListNat) (r : ℕ)
+    → specs.workday_step d n dir m hs ≡ specs.SomeNat r
+    → (fuel : ℕ) × (specs.workday_step_go fuel n dir d m hs ≡ specs.SomeNat r)
+unfolding specs.workday_step specs.workday_step_if
+step-success d n dir m hs r h = (7 * (n + specs.list_len_go hs 0), grind)
+
+-- Once the remaining count is zero the current date must be working.
+-- A positive initial count makes this invariant independent of the start date.
+pub go-working : (fuel n : ℕ) (dir : specs.Dir) (d m : ℕ) (hs : specs.ListNat) (r : ℕ)
+    → (leb 1 n || specs.spec_working d m hs) ≡ true
+    → specs.workday_step_go fuel n dir d m hs ≡ specs.SomeNat r
+    → specs.spec_working r m hs ≡ true
+unfolding specs.workday_step_go
+go-working zero zero dir d m hs r inv h = grind
+go-working zero (suc n) dir d m hs r inv h = grind
+go-working (suc f) zero dir d m hs r inv h = grind
+go-working (suc f) (suc n) specs.Forward d m hs r inv h =
+    go-working f (specs.dec_if_working (specs.is_working_day (d + 1) m hs) n)
+        specs.Forward (d + 1) m hs r (grind (law-working_day_spec hs (d + 1) m)) h
+go-working (suc f) (suc n) specs.Backward zero m hs r inv h = grind
+go-working (suc f) (suc n) specs.Backward (suc d) m hs r inv h =
+    go-working f (specs.dec_if_working (specs.is_working_day d m hs) n)
+        specs.Backward d m hs r (grind (law-working_day_spec hs d m)) h
+
+pub law-workday_result_is_working : (hs : specs.ListNat) (start c : ℕ) (dir : specs.Dir) (mask res : ℕ)
+    → specs.workday_step start (c + 1) dir mask hs ≡ specs.SomeNat res
+    → specs.spec_working res mask hs ≡ true
+law-workday_result_is_working hs d c dir m r h =
+    let hit = step-success d (c + 1) dir m hs r h in
+    go-working hit.0 (c + 1) dir d m hs r grind hit.1
+
+-- Keep distance and count together: the distance bound justifies splitting
+-- off a day without truncating the subtraction in the interval length.
+pub go-forward : (fuel n d m : ℕ) (hs : specs.ListNat) (r : ℕ)
+    → specs.workday_step_go fuel n specs.Forward d m hs ≡ specs.SomeNat r
+    → (leb (d + n) r ≡ true) × (specs.spec_count_working (r - d) (d + 1) m hs ≡ n)
+unfolding specs.workday_step_go
+go-forward zero zero d m hs r h = (grind, grind)
+go-forward zero (suc n) d m hs r h = (grind, grind)
+go-forward (suc f) zero d m hs r h = (grind, grind)
+go-forward (suc f) (suc n) d m hs r h =
+    let ih = go-forward f (specs.dec_if_working (specs.is_working_day (d + 1) m hs) n)
+                        (d + 1) m hs r h in
+    (grind (ih.0), grind (ih.0, ih.1, law-working_day_spec hs (d + 1) m))
+
+pub go-backward : (fuel n d m : ℕ) (hs : specs.ListNat) (r : ℕ)
+    → specs.workday_step_go fuel n specs.Backward d m hs ≡ specs.SomeNat r
+    → (leb (r + n) d ≡ true) × (specs.spec_count_working (d - r) r m hs ≡ n)
+unfolding specs.workday_step_go
+go-backward zero zero d m hs r h = (grind, grind)
+go-backward zero (suc n) d m hs r h = (grind, grind)
+go-backward (suc f) zero d m hs r h = (grind, grind)
+go-backward (suc f) (suc n) zero m hs r h = (grind, grind)
+go-backward (suc f) (suc n) (suc d) m hs r h =
+    let ih = go-backward f (specs.dec_if_working (specs.is_working_day d m hs) n)
+                         d m hs r h in
+    (grind (ih.0), grind (ih.0, ih.1, law-working_day_spec hs d m, count-right (d - r) r m hs))
+
+pub law-workday_forward_distance : (hs : specs.ListNat) (start c mask res : ℕ)
+    → specs.workday_step start (c + 1) specs.Forward mask hs ≡ specs.SomeNat res
+    → leb (start + (c + 1)) res ≡ true
+law-workday_forward_distance hs d c m r h =
+    let hit = step-success d (c + 1) specs.Forward m hs r h in
+    (go-forward hit.0 (c + 1) d m hs r hit.1).0
+
+pub law-workday_backward_distance : (hs : specs.ListNat) (start c mask res : ℕ)
+    → specs.workday_step start (c + 1) specs.Backward mask hs ≡ specs.SomeNat res
+    → leb (res + (c + 1)) start ≡ true
+law-workday_backward_distance hs d c m r h =
+    let hit = step-success d (c + 1) specs.Backward m hs r h in
+    (go-backward hit.0 (c + 1) d m hs r hit.1).0
+
+pub law-workday_forward_exact : (hs : specs.ListNat) (start c mask res : ℕ)
+    → specs.workday_step start (c + 1) specs.Forward mask hs ≡ specs.SomeNat res
+    → specs.spec_count_working (res - start) (start + 1) mask hs ≡ c + 1
+law-workday_forward_exact hs d c m r h =
+    let hit = step-success d (c + 1) specs.Forward m hs r h in
+    (go-forward hit.0 (c + 1) d m hs r hit.1).1
+
+pub law-workday_backward_exact : (hs : specs.ListNat) (start c mask res : ℕ)
+    → specs.workday_step start (c + 1) specs.Backward mask hs ≡ specs.SomeNat res
+    → specs.spec_count_working (start - res) res mask hs ≡ c + 1
+law-workday_backward_exact hs d c m r h =
+    let hit = step-success d (c + 1) specs.Backward m hs r h in
+    (go-backward hit.0 (c + 1) d m hs r hit.1).1

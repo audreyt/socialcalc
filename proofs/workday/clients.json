@@ -1,0 +1,93 @@
+{
+  "format": "b2r-clients-v1",
+  "modules": [
+    {
+      "file": "workday.antt",
+      "theorems": [
+        "holiday-acc",
+        "weekend-bit",
+        "law-working_day_spec",
+        "law-working_day_holiday_blocks",
+        "count-acc",
+        "count-bound",
+        "count-right",
+        "law-networkdays_forward_spec",
+        "law-networkdays_backward_spec",
+        "law-networkdays_bound",
+        "law-networkdays_same_day",
+        "law-networkdays_add_right",
+        "step-success",
+        "go-working",
+        "law-workday_result_is_working",
+        "go-forward",
+        "go-backward",
+        "law-workday_forward_distance",
+        "law-workday_backward_distance",
+        "law-workday_forward_exact",
+        "law-workday_backward_exact"
+      ]
+    }
+  ],
+  "bindings": [
+    {
+      "file": "workday.antt",
+      "theorem": "law-working_day_spec",
+      "law": "working_day_spec"
+    },
+    {
+      "file": "workday.antt",
+      "theorem": "law-working_day_holiday_blocks",
+      "law": "working_day_holiday_blocks"
+    },
+    {
+      "file": "workday.antt",
+      "theorem": "law-workday_result_is_working",
+      "law": "workday_result_is_working"
+    },
+    {
+      "file": "workday.antt",
+      "theorem": "law-workday_forward_distance",
+      "law": "workday_forward_distance"
+    },
+    {
+      "file": "workday.antt",
+      "theorem": "law-workday_backward_distance",
+      "law": "workday_backward_distance"
+    },
+    {
+      "file": "workday.antt",
+      "theorem": "law-workday_forward_exact",
+      "law": "workday_forward_exact"
+    },
+    {
+      "file": "workday.antt",
+      "theorem": "law-workday_backward_exact",
+      "law": "workday_backward_exact"
+    },
+    {
+      "file": "workday.antt",
+      "theorem": "law-networkdays_forward_spec",
+      "law": "networkdays_forward_spec"
+    },
+    {
+      "file": "workday.antt",
+      "theorem": "law-networkdays_backward_spec",
+      "law": "networkdays_backward_spec"
+    },
+    {
+      "file": "workday.antt",
+      "theorem": "law-networkdays_bound",
+      "law": "networkdays_bound"
+    },
+    {
+      "file": "workday.antt",
+      "theorem": "law-networkdays_same_day",
+      "law": "networkdays_same_day"
+    },
+    {
+      "file": "workday.antt",
+      "theorem": "law-networkdays_add_right",
+      "law": "networkdays_add_right"
+    }
+  ]
+}
