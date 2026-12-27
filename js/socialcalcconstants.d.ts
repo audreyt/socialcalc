@@ -37,6 +37,10 @@ declare namespace SocialCalc {
 
     // SocialCalc.DataValidation
     s_dvDefaultError: string;
+    s_dvAuthorMessagePrefix: string;
+    s_dvNoticeDismiss: string;
+    s_dvWarnContinue: string;
+    s_dvWarnCancel: string;
 
     // SocialCalc.CheckAndCalcCell
     s_caccCircRef: string;

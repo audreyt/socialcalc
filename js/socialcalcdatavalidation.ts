@@ -37,6 +37,7 @@ DV.RULE_TEXT_LENGTH = "textLength";
 DV.RULE_CUSTOM = "custom";
 DV.MODE_REJECT = "reject";
 DV.MODE_WARN = "warn";
+DV.MAX_ERROR_MESSAGE_LENGTH = 200;
 
 // --- Encode / decode (opaque JSON payload inside the save-format grammar) ---
 
@@ -234,8 +235,50 @@ DV.EvaluateForCell = function (
   return { outcome: DV.EvaluateRule(sheet, rule, raw), rule: rule };
 };
 
+DV.BoundErrorMessage = function (raw: string): { text: string; truncated: boolean } {
+  let cleaned = "";
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    cleaned += code <= 0x1f || code === 0x7f ? " " : raw.charAt(i);
+  }
+  const normalized = cleaned.replace(/\s+/g, " ").trim();
+  const limit = DV.MAX_ERROR_MESSAGE_LENGTH;
+  if (normalized.length > limit) {
+    return { text: normalized.slice(0, limit - 3) + "...", truncated: true };
+  }
+  return { text: normalized, truncated: false };
+};
+
+DV.FormatValidationNotice = function (
+  rule: SocialCalc.DataValidationRule,
+): SocialCalc.DataValidationNotice {
+  if (rule.errorMessage) {
+    const bounded = DV.BoundErrorMessage(rule.errorMessage);
+    if (bounded.text) {
+      const prefix = SocialCalc.Constants.s_dvAuthorMessagePrefix || "Sheet owner note: ";
+      return {
+        text: prefix + bounded.text,
+        authorText: bounded.text,
+        isAuthorMessage: true,
+        truncated: bounded.truncated,
+      };
+    }
+  }
+  const fallback =
+    SocialCalc.Constants.s_dvDefaultError || "The value entered does not meet validation rules.";
+  return {
+    text: fallback,
+    authorText: "",
+    isAuthorMessage: false,
+    truncated: false,
+  };
+};
+
 DV.DefaultErrorMessage = function (rule: SocialCalc.DataValidationRule): string {
-  if (rule.errorMessage) return rule.errorMessage;
+  if (rule.errorMessage) {
+    const bounded = DV.BoundErrorMessage(rule.errorMessage);
+    if (bounded.text) return bounded.text;
+  }
   return (
     SocialCalc.Constants.s_dvDefaultError || "The value entered does not meet validation rules."
   );

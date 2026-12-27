@@ -75,6 +75,7 @@ declare namespace SocialCalc {
 
     cellhandles: CellHandles | null;
     dvDropdown: ValidationDropdown | null;
+    dvNotice: ValidationNotice | null;
 
     timeout: number | null;
     busy: boolean;
@@ -245,6 +246,32 @@ declare namespace SocialCalc {
     ShowCellHandles(show: boolean, moveshow?: boolean): void;
 
     [key: string]: any;
+  }
+
+  class ValidationNotice {
+    constructor(editor: TableEditor);
+
+    editor: TableEditor;
+    coord: string | null;
+    mode: string | null;
+    visible: boolean;
+    onConfirm: (() => void) | null;
+    onCancel: (() => void) | null;
+    main: HTMLElement;
+    messageNode: HTMLElement;
+    actionsNode: HTMLElement;
+    keepButton: HTMLElement;
+    dismissButton: HTMLElement;
+
+    Show(
+      text: string,
+      mode: string,
+      onConfirm?: (() => void) | null,
+      onCancel?: (() => void) | null,
+    ): void;
+    Confirm(): void;
+    Dismiss(): void;
+    Hide(): void;
   }
 
   class ValidationDropdown {

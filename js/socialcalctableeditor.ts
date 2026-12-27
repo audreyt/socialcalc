@@ -830,6 +830,8 @@ TableEditorSC.CreateTableEditor = function (editor: any, width: any, height: any
     editor.dvDropdown = new TableEditorSC.ValidationDropdown(editor);
     AssignID(editor, editor.dvDropdown.main, "dvdropdown");
     AssignID(editor, editor.dvDropdown.anchor, "dvdropdownanchor");
+    editor.dvNotice = new TableEditorSC.ValidationNotice(editor);
+    AssignID(editor, editor.dvNotice.main, "dvnotice");
   }
 
   ta = document.createElement("textarea"); // used for ctrl-c/ctrl-v where an invisible text area is needed
@@ -2779,25 +2781,57 @@ TableEditorSC.EditorSaveEdit = function (editor: any, text: any) {
     return;
   }
 
-  // Data-validation enforcement: reject mode blocks the edit outright (no
-  // command is even scheduled, so nothing reaches the undo stack). Warn mode
-  // asks the user to confirm before committing. Formula entries are exempt
-  // (their value isn't known until recalc; ExecuteSheetCommand's "formula"
-  // attrib is never validation-gated either — see js/socialcalc-3.ts).
+  if (editor.dvNotice && editor.dvNotice.visible) {
+    editor.dvNotice.Hide();
+  }
+
+  cmdline = "set " + wval.ecoord + " " + type + " " + value;
+  var commitCoord = wval.ecoord;
+  var commitCmdline = cmdline;
+  var commitEdit = function () {
+    editor.EditorScheduleSheetCommands(commitCmdline, true, false);
+    if (typeof sheetobj.ioEventTree === "undefined") return;
+    if (typeof sheetobj.ioParameterList === "undefined") return;
+    if (typeof sheetobj.ioEventTree[commitCoord] !== "undefined") {
+      TableEditorSC.EditedTriggerCell(
+        sheetobj.ioEventTree[commitCoord],
+        commitCoord,
+        editor,
+        sheetobj,
+      );
+    }
+  };
+
   if (type != "formula" && liveCell && liveCell.validation) {
     var dvRule = SocialCalc.DataValidation.DecodeRule(liveCell.validation);
     if (dvRule) {
       var dvOutcome = SocialCalc.DataValidation.EvaluateRule(sheetobj, dvRule, rawForValidation);
       if (dvOutcome == "reject") {
-        var dvMsg = SocialCalc.DataValidation.DefaultErrorMessage(dvRule);
-        if (typeof alert == "function") alert(dvMsg);
+        var dvNoticeInfo = SocialCalc.DataValidation.FormatValidationNotice(dvRule);
+        if (editor.dvNotice) {
+          editor.dvNotice.Show(dvNoticeInfo.text, "reject", null, function () {
+            editor.inputBox.Focus();
+          });
+        }
         editor.inputBox.Focus();
         return;
       }
       if (dvOutcome == "warn") {
-        var dvWarnMsg = SocialCalc.DataValidation.DefaultErrorMessage(dvRule);
-        var dvProceed = typeof confirm == "function" ? confirm(dvWarnMsg) : true;
-        if (!dvProceed) {
+        var dvWarnInfo = SocialCalc.DataValidation.FormatValidationNotice(dvRule);
+        if (editor.dvNotice) {
+          editor.dvNotice.Show(
+            dvWarnInfo.text,
+            "warn",
+            function () {
+              if (editor.inputBox) editor.inputBox.ShowInputBox(false);
+              editor.state = "start";
+              if (editor.cellhandles) editor.cellhandles.ShowCellHandles(true);
+              commitEdit();
+            },
+            function () {
+              editor.inputBox.Focus();
+            },
+          );
           editor.inputBox.Focus();
           return;
         }
@@ -2805,22 +2839,7 @@ TableEditorSC.EditorSaveEdit = function (editor: any, text: any) {
     }
   }
 
-  cmdline = "set " + wval.ecoord + " " + type + " " + value;
-  editor.EditorScheduleSheetCommands(cmdline, true, false);
-  // eddy EditorSaveEdit {
-  if (typeof sheetobj.ioEventTree === "undefined") return;
-  if (typeof sheetobj.ioParameterList === "undefined") return;
-  if (typeof sheetobj.ioEventTree[wval.ecoord] !== "undefined") {
-    TableEditorSC.EditedTriggerCell(
-      sheetobj.ioEventTree[wval.ecoord],
-      wval.ecoord,
-      editor,
-      sheetobj,
-    );
-  }
-
-  // }
-
+  commitEdit();
   return;
 };
 
@@ -3268,6 +3287,7 @@ TableEditorSC.MoveECell = function (editor: any, newcell: any) {
 
   if (editor.ecell) {
     if (editor.ecell.coord == newcell) return newcell; // already there - don't do anything and don't tell anybody
+    if (editor.dvNotice && editor.dvNotice.visible) editor.dvNotice.Hide();
     cell = TableEditorSC.GetEditorCellElement(editor, editor.ecell.row, editor.ecell.col);
     delete highlights[editor.ecell.coord];
     if (
@@ -4864,6 +4884,9 @@ TableEditorSC.ShowCellHandles = function (cellhandles: any, show: any, moveshow:
   if (!editor) return;
   if (!editor.ecell) return;
   if (editor.dvDropdown) editor.dvDropdown.Update();
+  if (editor.dvNotice && editor.dvNotice.visible && editor.dvNotice.coord !== editor.ecell.coord) {
+    editor.dvNotice.Hide();
+  }
 
   showCellHandlesBlock: {
     // a block that can you can "break" out of easily
@@ -4950,6 +4973,98 @@ TableEditorSC.ShowCellHandles = function (cellhandles: any, show: any, moveshow:
 // surface, no unescaped interpolation of list labels.
 //
 // *************************************
+
+TableEditorSC.ValidationNotice = function (editor: any) {
+  if (editor.noEdit) return;
+
+  this.editor = editor;
+  this.coord = null;
+  this.mode = null;
+  this.visible = false;
+  this.onConfirm = null;
+  this.onCancel = null;
+
+  this.main = document.createElement("div");
+  this.main.setAttribute("role", "alert");
+  this.main.setAttribute("aria-live", "polite");
+  TableEditorSC.setStyles(
+    this.main,
+    "display:none;position:absolute;zIndex:12;top:4px;left:4px;max-width:460px;" +
+      "padding:6px 10px;font-size:12px;line-height:1.4;color:#222;" +
+      "background-color:#FFF8E1;border:1px solid #C68A00;box-sizing:border-box;" +
+      "white-space:normal;word-break:break-word;",
+  );
+
+  this.messageNode = document.createElement("span");
+  this.main.appendChild(this.messageNode);
+
+  this.actionsNode = document.createElement("span");
+  TableEditorSC.setStyles(this.actionsNode, "margin-left:8px;white-space:nowrap;");
+
+  this.keepButton = document.createElement("button");
+  this.keepButton.setAttribute("type", "button");
+  this.keepButton.textContent = SocialCalc.Constants.s_dvWarnContinue || "Keep value";
+  TableEditorSC.setStyles(this.keepButton, "display:none;margin-right:4px;");
+  this.keepButton.addEventListener("click", () => {
+    this.Confirm();
+  });
+  this.actionsNode.appendChild(this.keepButton);
+
+  this.dismissButton = document.createElement("button");
+  this.dismissButton.setAttribute("type", "button");
+  this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss || "Dismiss";
+  this.dismissButton.addEventListener("click", () => {
+    this.Dismiss();
+  });
+  this.actionsNode.appendChild(this.dismissButton);
+
+  this.main.appendChild(this.actionsNode);
+  editor.toplevel.appendChild(this.main);
+};
+
+TableEditorSC.ValidationNotice.prototype.Show = function (
+  text: string,
+  mode: string,
+  onConfirm?: (() => void) | null,
+  onCancel?: (() => void) | null,
+) {
+  this.coord = this.editor && this.editor.ecell ? this.editor.ecell.coord : null;
+  this.mode = mode;
+  this.onConfirm = onConfirm || null;
+  this.onCancel = onCancel || null;
+  this.visible = true;
+  this.messageNode.textContent = text;
+  this.main.setAttribute("data-dv-mode", mode);
+  if (mode == "warn") {
+    this.keepButton.style.display = "inline-block";
+    this.dismissButton.textContent = SocialCalc.Constants.s_dvWarnCancel || "Cancel";
+  } else {
+    this.keepButton.style.display = "none";
+    this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss || "Dismiss";
+  }
+  this.main.style.display = "block";
+};
+
+TableEditorSC.ValidationNotice.prototype.Confirm = function () {
+  var cb = this.onConfirm;
+  this.Hide();
+  if (cb) cb();
+};
+
+TableEditorSC.ValidationNotice.prototype.Dismiss = function () {
+  var cb = this.onCancel;
+  this.Hide();
+  if (cb) cb();
+};
+
+TableEditorSC.ValidationNotice.prototype.Hide = function () {
+  this.coord = null;
+  this.mode = null;
+  this.onConfirm = null;
+  this.onCancel = null;
+  this.visible = false;
+  this.main.style.display = "none";
+};
 
 /** @param {any} editor */
 TableEditorSC.ValidationDropdown = function (editor: any) {

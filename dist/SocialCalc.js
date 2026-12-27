@@ -86,6 +86,10 @@
     s_escUnknownSetCoordCmd: 'Unknown set coord command: ',
     s_escUnknownCmd: 'Unknown command: ',
     s_dvDefaultError: 'The value entered does not meet validation rules.',
+    s_dvAuthorMessagePrefix: 'Sheet owner note: ',
+    s_dvNoticeDismiss: 'Dismiss',
+    s_dvWarnContinue: 'Keep value',
+    s_dvWarnCancel: 'Cancel',
     s_caccCircRef: 'Circular reference to ',
     defaultRowNameWidth: '30',
     defaultAssumedRowHeight: 15,
@@ -12230,6 +12234,8 @@ More comments yet to come...
       editor.dvDropdown = new TableEditorSC.ValidationDropdown(editor);
       AssignID(editor, editor.dvDropdown.main, 'dvdropdown');
       AssignID(editor, editor.dvDropdown.anchor, 'dvdropdownanchor');
+      editor.dvNotice = new TableEditorSC.ValidationNotice(editor);
+      AssignID(editor, editor.dvNotice.main, 'dvnotice');
     }
     ta = document.createElement('textarea');
     TableEditorSC.setStyles(
@@ -13726,38 +13732,62 @@ More comments yet to come...
       editor.inputBox.DisplayCellContents(null);
       return;
     }
+    if (editor.dvNotice && editor.dvNotice.visible) {
+      editor.dvNotice.Hide();
+    }
+    cmdline = 'set ' + wval.ecoord + ' ' + type + ' ' + value;
+    var commitCoord = wval.ecoord;
+    var commitCmdline = cmdline;
+    var commitEdit = function () {
+      editor.EditorScheduleSheetCommands(commitCmdline, true, false);
+      if (typeof sheetobj.ioEventTree === 'undefined') return;
+      if (typeof sheetobj.ioParameterList === 'undefined') return;
+      if (typeof sheetobj.ioEventTree[commitCoord] !== 'undefined') {
+        TableEditorSC.EditedTriggerCell(
+          sheetobj.ioEventTree[commitCoord],
+          commitCoord,
+          editor,
+          sheetobj,
+        );
+      }
+    };
     if (type != 'formula' && liveCell && liveCell.validation) {
       var dvRule = SocialCalc.DataValidation.DecodeRule(liveCell.validation);
       if (dvRule) {
         var dvOutcome = SocialCalc.DataValidation.EvaluateRule(sheetobj, dvRule, rawForValidation);
         if (dvOutcome == 'reject') {
-          var dvMsg = SocialCalc.DataValidation.DefaultErrorMessage(dvRule);
-          if (typeof alert == 'function') alert(dvMsg);
+          var dvNoticeInfo = SocialCalc.DataValidation.FormatValidationNotice(dvRule);
+          if (editor.dvNotice) {
+            editor.dvNotice.Show(dvNoticeInfo.text, 'reject', null, function () {
+              editor.inputBox.Focus();
+            });
+          }
           editor.inputBox.Focus();
           return;
         }
         if (dvOutcome == 'warn') {
-          var dvWarnMsg = SocialCalc.DataValidation.DefaultErrorMessage(dvRule);
-          var dvProceed = typeof confirm == 'function' ? confirm(dvWarnMsg) : true;
-          if (!dvProceed) {
+          var dvWarnInfo = SocialCalc.DataValidation.FormatValidationNotice(dvRule);
+          if (editor.dvNotice) {
+            editor.dvNotice.Show(
+              dvWarnInfo.text,
+              'warn',
+              function () {
+                if (editor.inputBox) editor.inputBox.ShowInputBox(false);
+                editor.state = 'start';
+                if (editor.cellhandles) editor.cellhandles.ShowCellHandles(true);
+                commitEdit();
+              },
+              function () {
+                editor.inputBox.Focus();
+              },
+            );
             editor.inputBox.Focus();
             return;
           }
         }
       }
     }
-    cmdline = 'set ' + wval.ecoord + ' ' + type + ' ' + value;
-    editor.EditorScheduleSheetCommands(cmdline, true, false);
-    if (typeof sheetobj.ioEventTree === 'undefined') return;
-    if (typeof sheetobj.ioParameterList === 'undefined') return;
-    if (typeof sheetobj.ioEventTree[wval.ecoord] !== 'undefined') {
-      TableEditorSC.EditedTriggerCell(
-        sheetobj.ioEventTree[wval.ecoord],
-        wval.ecoord,
-        editor,
-        sheetobj,
-      );
-    }
+    commitEdit();
     return;
   };
   TableEditorSC.EditedTriggerCell = function (actionFormulaCells, editedCellRef, editor, sheet) {
@@ -14091,6 +14121,7 @@ More comments yet to come...
     newcell = TableEditorSC.crToCoord(ecell.col, ecell.row);
     if (editor.ecell) {
       if (editor.ecell.coord == newcell) return newcell;
+      if (editor.dvNotice && editor.dvNotice.visible) editor.dvNotice.Hide();
       cell = TableEditorSC.GetEditorCellElement(editor, editor.ecell.row, editor.ecell.col);
       delete highlights[editor.ecell.coord];
       if (
@@ -15224,6 +15255,13 @@ More comments yet to come...
     if (!editor) return;
     if (!editor.ecell) return;
     if (editor.dvDropdown) editor.dvDropdown.Update();
+    if (
+      editor.dvNotice &&
+      editor.dvNotice.visible &&
+      editor.dvNotice.coord !== editor.ecell.coord
+    ) {
+      editor.dvNotice.Hide();
+    }
     showCellHandlesBlock: {
       if (!show) break showCellHandlesBlock;
       row = editor.ecell.row;
@@ -15280,6 +15318,81 @@ More comments yet to come...
       cellhandles.dragpalette.style.display = 'none';
       cellhandles.dragtooltip.style.display = 'none';
     }
+  };
+  TableEditorSC.ValidationNotice = function (editor) {
+    if (editor.noEdit) return;
+    this.editor = editor;
+    this.coord = null;
+    this.mode = null;
+    this.visible = false;
+    this.onConfirm = null;
+    this.onCancel = null;
+    this.main = document.createElement('div');
+    this.main.setAttribute('role', 'alert');
+    this.main.setAttribute('aria-live', 'polite');
+    TableEditorSC.setStyles(
+      this.main,
+      'display:none;position:absolute;zIndex:12;top:4px;left:4px;max-width:460px;' +
+        'padding:6px 10px;font-size:12px;line-height:1.4;color:#222;' +
+        'background-color:#FFF8E1;border:1px solid #C68A00;box-sizing:border-box;' +
+        'white-space:normal;word-break:break-word;',
+    );
+    this.messageNode = document.createElement('span');
+    this.main.appendChild(this.messageNode);
+    this.actionsNode = document.createElement('span');
+    TableEditorSC.setStyles(this.actionsNode, 'margin-left:8px;white-space:nowrap;');
+    this.keepButton = document.createElement('button');
+    this.keepButton.setAttribute('type', 'button');
+    this.keepButton.textContent = SocialCalc.Constants.s_dvWarnContinue || 'Keep value';
+    TableEditorSC.setStyles(this.keepButton, 'display:none;margin-right:4px;');
+    this.keepButton.addEventListener('click', () => {
+      this.Confirm();
+    });
+    this.actionsNode.appendChild(this.keepButton);
+    this.dismissButton = document.createElement('button');
+    this.dismissButton.setAttribute('type', 'button');
+    this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss || 'Dismiss';
+    this.dismissButton.addEventListener('click', () => {
+      this.Dismiss();
+    });
+    this.actionsNode.appendChild(this.dismissButton);
+    this.main.appendChild(this.actionsNode);
+    editor.toplevel.appendChild(this.main);
+  };
+  TableEditorSC.ValidationNotice.prototype.Show = function (text, mode, onConfirm, onCancel) {
+    this.coord = this.editor && this.editor.ecell ? this.editor.ecell.coord : null;
+    this.mode = mode;
+    this.onConfirm = onConfirm || null;
+    this.onCancel = onCancel || null;
+    this.visible = true;
+    this.messageNode.textContent = text;
+    this.main.setAttribute('data-dv-mode', mode);
+    if (mode == 'warn') {
+      this.keepButton.style.display = 'inline-block';
+      this.dismissButton.textContent = SocialCalc.Constants.s_dvWarnCancel || 'Cancel';
+    } else {
+      this.keepButton.style.display = 'none';
+      this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss || 'Dismiss';
+    }
+    this.main.style.display = 'block';
+  };
+  TableEditorSC.ValidationNotice.prototype.Confirm = function () {
+    var cb = this.onConfirm;
+    this.Hide();
+    if (cb) cb();
+  };
+  TableEditorSC.ValidationNotice.prototype.Dismiss = function () {
+    var cb = this.onCancel;
+    this.Hide();
+    if (cb) cb();
+  };
+  TableEditorSC.ValidationNotice.prototype.Hide = function () {
+    this.coord = null;
+    this.mode = null;
+    this.onConfirm = null;
+    this.onCancel = null;
+    this.visible = false;
+    this.main.style.display = 'none';
   };
   TableEditorSC.ValidationDropdown = function (editor) {
     if (editor.noEdit) return;
@@ -31922,6 +32035,7 @@ More comments yet to come...
   DV.RULE_CUSTOM = 'custom';
   DV.MODE_REJECT = 'reject';
   DV.MODE_WARN = 'warn';
+  DV.MAX_ERROR_MESSAGE_LENGTH = 200;
   DV.EncodeRule = function (rule) {
     return JSON.stringify(rule);
   };
@@ -32079,8 +32193,52 @@ More comments yet to come...
       rule,
     };
   };
+  DV.BoundErrorMessage = function (raw) {
+    let cleaned = '';
+    for (let i = 0; i < raw.length; i++) {
+      const code = raw.charCodeAt(i);
+      cleaned += code <= 31 || code === 127 ? ' ' : raw.charAt(i);
+    }
+    const normalized = cleaned.replace(/\s+/g, ' ').trim();
+    const limit = DV.MAX_ERROR_MESSAGE_LENGTH;
+    if (normalized.length > limit) {
+      return {
+        text: normalized.slice(0, limit - 3) + '...',
+        truncated: true,
+      };
+    }
+    return {
+      text: normalized,
+      truncated: false,
+    };
+  };
+  DV.FormatValidationNotice = function (rule) {
+    if (rule.errorMessage) {
+      const bounded = DV.BoundErrorMessage(rule.errorMessage);
+      if (bounded.text) {
+        const prefix = SocialCalc.Constants.s_dvAuthorMessagePrefix || 'Sheet owner note: ';
+        return {
+          text: prefix + bounded.text,
+          authorText: bounded.text,
+          isAuthorMessage: true,
+          truncated: bounded.truncated,
+        };
+      }
+    }
+    const fallback =
+      SocialCalc.Constants.s_dvDefaultError || 'The value entered does not meet validation rules.';
+    return {
+      text: fallback,
+      authorText: '',
+      isAuthorMessage: false,
+      truncated: false,
+    };
+  };
   DV.DefaultErrorMessage = function (rule) {
-    if (rule.errorMessage) return rule.errorMessage;
+    if (rule.errorMessage) {
+      const bounded = DV.BoundErrorMessage(rule.errorMessage);
+      if (bounded.text) return bounded.text;
+    }
     return (
       SocialCalc.Constants.s_dvDefaultError || 'The value entered does not meet validation rules.'
     );

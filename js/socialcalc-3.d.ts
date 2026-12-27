@@ -463,6 +463,13 @@ declare namespace SocialCalc {
     rule: DataValidationRule | null;
   }
 
+  interface DataValidationNotice {
+    text: string;
+    authorText: string;
+    isAuthorMessage: boolean;
+    truncated: boolean;
+  }
+
   const DataValidation: {
     RULE_LIST: "list";
     RULE_NUMBER: "number";
@@ -471,6 +478,7 @@ declare namespace SocialCalc {
     RULE_CUSTOM: "custom";
     MODE_REJECT: "reject";
     MODE_WARN: "warn";
+    MAX_ERROR_MESSAGE_LENGTH: number;
     EncodeRule(rule: DataValidationRule): string;
     DecodeRule(encoded: string | undefined | null): DataValidationRule | null;
     IsBlank(raw: string): boolean;
@@ -507,6 +515,8 @@ declare namespace SocialCalc {
       rule: DataValidationRule,
       movedto: { [coord: string]: string },
     ): DataValidationRule;
+    BoundErrorMessage(raw: string): { text: string; truncated: boolean };
+    FormatValidationNotice(rule: DataValidationRule): DataValidationNotice;
     DefaultErrorMessage(rule: DataValidationRule): string;
   };
 

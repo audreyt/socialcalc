@@ -132,6 +132,10 @@ ConstantsRoot.Constants = {
   //*** SocialCalc.DataValidation
 
   s_dvDefaultError: "The value entered does not meet validation rules.",
+  s_dvAuthorMessagePrefix: "Sheet owner note: ",
+  s_dvNoticeDismiss: "Dismiss",
+  s_dvWarnContinue: "Keep value",
+  s_dvWarnCancel: "Cancel",
 
   //*** SocialCalc.CheckAndCalcCell
 

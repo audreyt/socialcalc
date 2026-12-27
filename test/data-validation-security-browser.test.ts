@@ -106,7 +106,7 @@ describe("data validation security: hostile list labels are escaped before reach
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 
-  test("a hostile validation error message is returned as-is (routed through alert/confirm, not innerHTML)", async () => {
+  test("a hostile validation error message is attributed to the sheet owner, bounded, and plain text", async () => {
     const SC = await loadSocialCalc();
     const rule = {
       kind: "number",
@@ -115,9 +115,23 @@ describe("data validation security: hostile list labels are escaped before reach
       bound2: 0,
       allowBlank: false,
       mode: "reject",
-      errorMessage: "<img src=x onerror=alert(1)>",
+      errorMessage: "<img src=x onerror=alert(1)>\n\tsecond line",
     };
-    expect(SC.DataValidation.DefaultErrorMessage(rule)).toBe(rule.errorMessage);
+    const notice = SC.DataValidation.FormatValidationNotice(rule);
+    expect(notice.isAuthorMessage).toBe(true);
+    expect(notice.truncated).toBe(false);
+    expect(notice.text).toBe("Sheet owner note: <img src=x onerror=alert(1)> second line");
+    expect(SC.DataValidation.DefaultErrorMessage(rule)).toBe(
+      "<img src=x onerror=alert(1)> second line",
+    );
+
+    const overlong = "A".repeat(400);
+    const bounded = SC.DataValidation.FormatValidationNotice({ ...rule, errorMessage: overlong });
+    expect(bounded.isAuthorMessage).toBe(true);
+    expect(bounded.truncated).toBe(true);
+    expect(bounded.authorText.length).toBe(SC.DataValidation.MAX_ERROR_MESSAGE_LENGTH);
+    expect(bounded.authorText.endsWith("...")).toBe(true);
+    expect(bounded.text.startsWith("Sheet owner note: ")).toBe(true);
   });
 
   test("ValidationDropdownMouseDown escapes every option label before handing them to Popup.Initialize", async () => {
@@ -356,7 +370,7 @@ describe("data validation browser: dropdown open / type-invalid / select-valid f
     expect(sheet.cells.A1.datavalue).toBe("green");
   });
 
-  test("typing an invalid value under reject mode is blocked by EditorSaveEdit (cell stays blank)", async () => {
+  test("typing an invalid value under reject mode shows an inline notice without native alert()", async () => {
     const SC = await loadBrowserSocialCalc();
     const { control } = await newControl(SC);
     const sheet = control.sheet;
@@ -367,6 +381,7 @@ describe("data validation browser: dropdown open / type-invalid / select-valid f
       values: ["red", "green", "blue"],
       allowBlank: false,
       mode: "reject",
+      errorMessage: "<img src=x onerror=alert(1)> " + "X".repeat(300),
     };
     await scheduleCommands(
       SC,
@@ -378,20 +393,31 @@ describe("data validation browser: dropdown open / type-invalid / select-valid f
     editor.workingvalues.ecoord = "A1";
 
     const originalAlert = (globalThis as any).alert;
-    let alerted = "";
-    (globalThis as any).alert = (msg: string) => {
-      alerted = msg;
+    let alertCount = 0;
+    (globalThis as any).alert = () => {
+      alertCount += 1;
     };
     try {
       editor.EditorSaveEdit("purple");
     } finally {
       (globalThis as any).alert = originalAlert;
     }
+    expect(alertCount).toBe(0);
     expect(sheet.cells.A1.datavalue).toBe("");
-    expect(alerted).toContain("does not meet validation rules");
+    expect(editor.dvNotice.visible).toBe(true);
+    expect(editor.dvNotice.main.style.display).toBe("block");
+    expect(editor.dvNotice.messageNode.textContent).toContain("Sheet owner note: ");
+    expect(editor.dvNotice.messageNode.textContent).toContain("<img src=x onerror=alert(1)>");
+    expect(editor.dvNotice.messageNode.textContent.endsWith("...")).toBe(true);
+    expect(editor.dvNotice.messageNode.childNodes.length).toBe(0);
+    expect(editor.dvNotice.keepButton.style.display).toBe("none");
+
+    editor.dvNotice.Dismiss();
+    expect(editor.dvNotice.visible).toBe(false);
+    expect(editor.dvNotice.main.style.display).toBe("none");
   });
 
-  test("typing a warn-mode invalid value prompts confirm(); declining leaves the cell unchanged", async () => {
+  test("typing a warn-mode invalid value shows an inline notice without native confirm(); cancelling leaves the cell unchanged", async () => {
     const SC = await loadBrowserSocialCalc();
     const { control } = await newControl(SC);
     const sheet = control.sheet;
@@ -402,6 +428,7 @@ describe("data validation browser: dropdown open / type-invalid / select-valid f
       values: ["red", "green", "blue"],
       allowBlank: false,
       mode: "warn",
+      errorMessage: "Pick a primary color",
     };
     await scheduleCommands(
       SC,
@@ -413,16 +440,27 @@ describe("data validation browser: dropdown open / type-invalid / select-valid f
     editor.workingvalues.ecoord = "A1";
 
     const originalConfirm = (globalThis as any).confirm;
-    (globalThis as any).confirm = () => false;
+    let confirmCount = 0;
+    (globalThis as any).confirm = () => {
+      confirmCount += 1;
+      return false;
+    };
     try {
       editor.EditorSaveEdit("purple");
     } finally {
       (globalThis as any).confirm = originalConfirm;
     }
+    expect(confirmCount).toBe(0);
+    expect(editor.dvNotice.visible).toBe(true);
+    expect(editor.dvNotice.mode).toBe("warn");
+    expect(editor.dvNotice.keepButton.style.display).toBe("inline-block");
+    expect(editor.dvNotice.messageNode.textContent).toBe("Sheet owner note: Pick a primary color");
+    editor.dvNotice.Dismiss();
+    expect(editor.dvNotice.visible).toBe(false);
     expect(sheet.cells.A1.datavalue).toBe("");
   });
 
-  test("typing a warn-mode invalid value and confirming commits it anyway", async () => {
+  test("typing a warn-mode invalid value and clicking Keep value in the inline notice commits it", async () => {
     const SC = await loadBrowserSocialCalc();
     const { control } = await newControl(SC);
     const sheet = control.sheet;
@@ -443,22 +481,21 @@ describe("data validation browser: dropdown open / type-invalid / select-valid f
     editor.MoveECell("A1");
     editor.workingvalues.ecoord = "A1";
 
-    const originalConfirm = (globalThis as any).confirm;
-    (globalThis as any).confirm = () => true;
-    try {
-      await new Promise<void>((resolve) => {
-        sheet.statuscallback = (_s: any, status: string) => {
-          if (status === "cmdend") resolve();
-        };
-        editor.EditorSaveEdit("purple");
-      });
-    } finally {
-      (globalThis as any).confirm = originalConfirm;
-    }
+    editor.EditorSaveEdit("purple");
+    expect(editor.dvNotice.visible).toBe(true);
+    expect(editor.dvNotice.messageNode.textContent).toContain("does not meet validation rules");
+
+    await new Promise<void>((resolve) => {
+      sheet.statuscallback = (_s: any, status: string) => {
+        if (status === "cmdend") resolve();
+      };
+      editor.dvNotice.Confirm();
+    });
+    expect(editor.dvNotice.visible).toBe(false);
     expect(sheet.cells.A1.datavalue).toBe("purple");
   });
 
-  test("reject mode with no global alert() function still blocks the edit silently", async () => {
+  test("reject mode with no dvNotice still blocks the edit without calling alert()", async () => {
     const SC = await loadBrowserSocialCalc();
     const { control } = await newControl(SC);
     const sheet = control.sheet;
@@ -473,18 +510,23 @@ describe("data validation browser: dropdown open / type-invalid / select-valid f
 
     editor.MoveECell("A1");
     editor.workingvalues.ecoord = "A1";
+    editor.dvNotice = null;
 
     const originalAlert = (globalThis as any).alert;
-    delete (globalThis as any).alert;
+    let alertCount = 0;
+    (globalThis as any).alert = () => {
+      alertCount += 1;
+    };
     try {
       expect(() => editor.EditorSaveEdit("purple")).not.toThrow();
     } finally {
       (globalThis as any).alert = originalAlert;
     }
+    expect(alertCount).toBe(0);
     expect(sheet.cells.A1.datavalue).toBe("");
   });
 
-  test("warn mode with no global confirm() function proceeds as if confirmed", async () => {
+  test("warn mode with no dvNotice commits without calling confirm()", async () => {
     const SC = await loadBrowserSocialCalc();
     const { control } = await newControl(SC);
     const sheet = control.sheet;
@@ -499,9 +541,14 @@ describe("data validation browser: dropdown open / type-invalid / select-valid f
 
     editor.MoveECell("A1");
     editor.workingvalues.ecoord = "A1";
+    editor.dvNotice = null;
 
     const originalConfirm = (globalThis as any).confirm;
-    delete (globalThis as any).confirm;
+    let confirmCount = 0;
+    (globalThis as any).confirm = () => {
+      confirmCount += 1;
+      return false;
+    };
     try {
       await new Promise<void>((resolve) => {
         sheet.statuscallback = (_s: any, status: string) => {
@@ -512,8 +559,38 @@ describe("data validation browser: dropdown open / type-invalid / select-valid f
     } finally {
       (globalThis as any).confirm = originalConfirm;
     }
-    // No confirm() available -> dvProceed defaults true -> edit commits.
+    expect(confirmCount).toBe(0);
     expect(sheet.cells.A1.datavalue).toBe("purple");
+  });
+
+  test("ValidationNotice hides automatically when moving to a different cell and skips DOM when noEdit", async () => {
+    const SC = await loadBrowserSocialCalc();
+    const { control } = await newControl(SC);
+    const sheet = control.sheet;
+    const editor = control.editor;
+
+    const rule = { kind: "list", values: ["red"], allowBlank: false, mode: "reject" };
+    await scheduleCommands(
+      SC,
+      sheet,
+      `set A1 validation ${SC.encodeForSave(SC.DataValidation.EncodeRule(rule))}`,
+    );
+
+    editor.MoveECell("A1");
+    editor.workingvalues.ecoord = "A1";
+    editor.EditorSaveEdit("purple");
+    expect(editor.dvNotice.visible).toBe(true);
+
+    editor.MoveECell("B1");
+    expect(editor.dvNotice.visible).toBe(false);
+
+    const noEditSheet = new SC.Sheet();
+    const noEditCtx = new SC.RenderContext(noEditSheet);
+    const noEditEditor = new SC.TableEditor(noEditCtx);
+    noEditEditor.noEdit = true;
+    const notice = new SC.ValidationNotice(noEditEditor);
+    expect(notice.editor).toBeUndefined();
+    expect(notice.main).toBeUndefined();
   });
 
   test("a cell carrying an undecodable validation payload skips enforcement entirely (edit commits)", async () => {
