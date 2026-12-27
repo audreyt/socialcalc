@@ -33,6 +33,8 @@ interface StrykerOptionsShape {
   incrementalFile: string;
   jsonReporter: { fileName: string };
   thresholds: { break: number | null };
+  timeoutMS: number;
+  timeoutFactor: number;
 }
 
 interface LoadedConfig {
@@ -83,6 +85,8 @@ describe("stryker.config.mjs hybrid runner", () => {
       coverageAnalysis: "off",
       commandRunner: { command: "vp test --maxWorkers=2" },
       concurrency: defaultConcurrency(os.availableParallelism()),
+      timeoutMS: 10000,
+      timeoutFactor: 2,
     });
     expect(mutationRun).toBe("1");
     expect(mutationTestFiles).toBeUndefined();
@@ -154,6 +158,20 @@ describe("stryker.config.mjs hybrid runner", () => {
     expect(config.commandRunner).toBeUndefined();
     expect(mutationTestFiles).toContain("test/popup-viewer-coverage.test.ts");
     expect(mutationTestFiles).not.toContain("test/formula-ref-mutation-survivors.test.ts");
+  });
+
+  test.each([
+    ["js/workbook.ts", "test/workbook.test.ts"],
+    ["js/socialcalcdatavalidation.ts", "test/data-validation-commands.test.ts"],
+    ["js/workbook-ui.ts", "test/workbook-ui.test.ts"],
+  ] as const)("%s is onboarded in the per-file Vitest matrix", async (modulePath, expectedTest) => {
+    const { config, mutationTestFiles } = await loadConfig({
+      MUTATE_TARGET: modulePath,
+    });
+    expect(config.mutate).toEqual([modulePath]);
+    expect(config.testRunner).toBe("vitest");
+    expect(config.coverageAnalysis).toBe("perTest");
+    expect(mutationTestFiles).toContain(expectedTest);
   });
 
   test("partial ranges use isolated reports, caches, and no full-module floor", async () => {

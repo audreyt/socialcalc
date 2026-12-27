@@ -400,6 +400,37 @@ export const testsByFile = {
     "test/spreadsheetcontrol-coverage-gaps-2.test.ts",
     "test/spreadsheetcontrol-coverage-gaps-3.test.ts",
   ],
+  // Multi-sheet workbook model, name validation, cross-sheet formula rewrite,
+  // undo/redo, RecalcAll, and multipart workbook save/load. Verified by grep:
+  // workbook.test.ts and workbook-save-load.test.ts drive SC.Workbook and
+  // Create/Decode/LoadWorkbookSave directly; workbook-ui.test.ts exercises
+  // Workbook lifecycle methods through EnableWorkbookMode; and
+  // lemma-workbook-facade.test.ts cross-checks the shipped validation/count
+  // helpers against lemma/workbook.ts.
+  "workbook.ts": [
+    "test/workbook.test.ts",
+    "test/workbook-save-load.test.ts",
+    "test/workbook-ui.test.ts",
+    "test/lemma-workbook-facade.test.ts",
+  ],
+  // Data-validation engine (encode/decode, CompareOk/ComputeOutcome/
+  // ListContainsCI, live bound/list/custom resolution, rule coordinate
+  // rewrites). Verified by grep: data-validation-commands.test.ts is the main
+  // API/command suite; data-validation-security-browser.test.ts drives
+  // EncodeRule/DecodeRule/ResolveListValues/DefaultErrorMessage/EvaluateRule;
+  // conditional-formatting.test.ts exercises DecodeRule on corrupt payloads
+  // during deleterow/movepaste.
+  "socialcalcdatavalidation.ts": [
+    "test/data-validation-commands.test.ts",
+    "test/data-validation-security-browser.test.ts",
+    "test/data-validation-mutation-survivors.test.ts",
+    "test/conditional-formatting.test.ts",
+  ],
+  // Optional SpreadsheetControl workbook-mode UI (tab strip, keyboard
+  // navigation, add/rename/delete context actions, sheet switching). Verified
+  // by grep: workbook-ui.test.ts owns the full UI surface; workbook.test.ts
+  // asserts default single-sheet IsWorkbookMode/workbookState behavior.
+  "workbook-ui.ts": ["test/workbook-ui.test.ts", "test/workbook.test.ts"],
   // Viewer initialization, save/load, resize, status, localization, and
   // repeating-macro behavior lives here. The broader UI/control suites invoke
   // those shipped functions directly, so they belong to this owned subset.

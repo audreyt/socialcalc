@@ -69,11 +69,11 @@ assert.equal(
 );
 // ALL_MUTATE_FILES is the single source of truth for modules. Every entry
 // must be a real source with at least one real test path, and the baseline
-// registry must have exactly the same 13 keys. The matrix expands shards.
+// registry must have exactly the same 16 keys. The matrix expands shards.
 assert.equal(
   ALL_MUTATE_FILES.length,
-  13,
-  "release mutation matrix must cover all 13 shipping modules",
+  16,
+  "release mutation matrix must cover all 16 shipping modules",
 );
 const baseline = JSON.parse(readFileSync("stryker-mutation-baseline.json", "utf8"));
 assert.deepEqual(
@@ -187,5 +187,5 @@ for (const source of [mutation, release]) {
 }
 
 console.log(
-  `mutation/release workflow contracts: 13 modules, ${legs.length} matrix legs (shards for ${shardedModules.join(", ")}), fail-closed matrix/artifacts/baselines, caller context, pins, and deadlock-safe concurrency verified`,
+  `mutation/release workflow contracts: 16 modules, ${legs.length} matrix legs (shards for ${shardedModules.join(", ")}), fail-closed matrix/artifacts/baselines, caller context, pins, and deadlock-safe concurrency verified`,
 );
