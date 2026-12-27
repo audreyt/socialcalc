@@ -1,0 +1,25 @@
+{
+  "format": "b2r-clients-v1",
+  "modules": [
+    {
+      "file": "scans.antt",
+      "theorems": [
+        "claim_append_go",
+        "law-claim_scan_append",
+        "law-mutation_scan_first_blocker_wins"
+      ]
+    }
+  ],
+  "bindings": [
+    {
+      "file": "scans.antt",
+      "theorem": "law-claim_scan_append",
+      "law": "claim_scan_append"
+    },
+    {
+      "file": "scans.antt",
+      "theorem": "law-mutation_scan_first_blocker_wins",
+      "law": "mutation_scan_first_blocker_wins"
+    }
+  ]
+}

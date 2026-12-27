@@ -1,0 +1,17 @@
+{
+  "format": "b2r-mutations-v1",
+  "mutations": [
+    {
+      "name": "ignore the first pivot owner",
+      "find": "case False{} True{}:\n      MutPivotErr{}",
+      "replace": "case False{} True{}:\n      MutAllow{}",
+      "expect": { "law": "pivot_before_spill" }
+    },
+    {
+      "name": "ignore the first spill owner",
+      "find": "case True{} _:\n      MutSpillErr{}",
+      "replace": "case True{} _:\n      MutAllow{}",
+      "expect": { "law": "spill_before_pivot" }
+    }
+  ]
+}

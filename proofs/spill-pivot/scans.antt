@@ -1,0 +1,29 @@
+use Rattle.spill_pivot.specs as specs
+from RattleGenerated.Prelude use Bool, false, true, ◌||◌, ◌≡◌
+from std.Path use refl
+
+-- Carry the same incoming collision bit through both scans of the prefix.
+-- Once set, it absorbs any suffix, including the empty list.
+pub claim_append_go :
+    (xs : specs.ListClaimInput) (found : Bool) (ys : specs.ListClaimInput) →
+    specs.has_claim_collision_go (specs.List_append_ClaimInput xs ys) found ≡
+      (specs.has_claim_collision_go xs found || specs.has_claim_collision ys)
+unfolding specs.has_claim_collision specs.has_claim_collision_go specs.List_append_ClaimInput
+claim_append_go specs.NilClaimInput false ys = refl
+claim_append_go specs.NilClaimInput true specs.NilClaimInput = refl
+claim_append_go specs.NilClaimInput true (specs.ConClaimInput (specs.MkClaimInput a b s f u m) rest) = refl
+claim_append_go (specs.ConClaimInput (specs.MkClaimInput a b s f u m) rest) true ys = refl
+claim_append_go (specs.ConClaimInput (specs.MkClaimInput a b s f u m) rest) false ys =
+    claim_append_go rest (specs.is_claim_collision (specs.classify_claim a b s f u m)) ys
+
+pub law-claim_scan_append : (xs : specs.ListClaimInput) → (ys : specs.ListClaimInput) → ((specs.has_claim_collision ((specs.List_append_ClaimInput (xs) (ys)))) ≡ (((specs.has_claim_collision (xs))) || ((specs.has_claim_collision (ys)))))
+unfolding specs.has_claim_collision
+law-claim_scan_append xs ys = claim_append_go xs false ys
+
+-- Keep the initial decision at MutAllow. A clean nonempty prefix implies
+-- that the head allows the mutation and the remaining prefix is clean.
+pub law-mutation_scan_first_blocker_wins : (before : specs.ListMutationFlag) → (f : specs.MutationFlag) → (after : specs.ListMutationFlag) → (block : Bool) → ((specs.spec_mut_scan (before) (block)) ≡ specs.MutAllow) → ((specs.scan_mutation_decision ((specs.List_append_MutationFlag (before) ((specs.ConMutationFlag (f) (after))))) (block)) ≡ (specs.scan_mutation_decision ((specs.ConMutationFlag (f) (after))) (block)))
+unfolding specs.List_append_MutationFlag specs.scan_mutation_decision specs.scan_mutation_decision_go specs.spec_mut_scan specs.spec_mut_combine specs.spec_mut_one specs.mut_flag_decision specs.mut_owners_decision specs.mut_anchor_decision
+law-mutation_scan_first_blocker_wins specs.NilMutationFlag f after block clean = refl
+law-mutation_scan_first_blocker_wins (specs.ConMutationFlag (specs.MkMutationFlag so po sa pa) rest) f after block clean =
+    grind (law-mutation_scan_first_blocker_wins rest f after block)
