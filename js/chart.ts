@@ -72,6 +72,10 @@ type ChartMutableRoot = {
     PALETTE: string[];
     MIN_SIZE_PX: number;
     MAX_SIZE_PX: number;
+    MAX_SOURCE_RANGES: number;
+    MAX_SOURCE_CELLS: number;
+    MAX_SERIES: number;
+    MAX_POINTS_PER_SERIES: number;
     PLACEMENT_OK: number;
     PLACEMENT_ANCHOR_OUT_OF_BOUNDS: number;
     PLACEMENT_INVALID_SIZE: number;
@@ -259,6 +263,10 @@ Chart.PALETTE = [
 
 Chart.MIN_SIZE_PX = 40;
 Chart.MAX_SIZE_PX = 4000;
+Chart.MAX_SOURCE_RANGES = 16;
+Chart.MAX_SOURCE_CELLS = 5000;
+Chart.MAX_SERIES = 64;
+Chart.MAX_POINTS_PER_SERIES = 1000;
 
 // *************************************
 //
@@ -565,14 +573,19 @@ Chart.ExtractSourceData = function (sheet: SocialCalc.Sheet, chart: ChartRecord)
 
   const ranges = chart.sourceranges;
   const isScatter = chart.charttype === Chart.TYPE_SCATTER;
+  const maxRanges = Math.min(ranges.length, Chart.MAX_SOURCE_RANGES);
+  let remainingCells = Chart.MAX_SOURCE_CELLS;
 
-  for (let r = 0; r < ranges.length; r++) {
+  for (let r = 0; r < maxRanges; r++) {
     const prange = ChartRoot.ParseRange(ranges[r]!);
     const cr1 = prange.cr1;
     const cr2 = prange.cr2;
     const rows = cr2.row - cr1.row + 1;
     const cols = cr2.col - cr1.col + 1;
     if (!Chart.IsValidSourceShape(rows, cols)) continue;
+    const area = rows * cols;
+    if (area > remainingCells) continue;
+    remainingCells -= area;
 
     // Build a raw grid of {isNumber, num, text} per cell.
     const grid: ChartCellInfo[][] = [];
@@ -635,10 +648,12 @@ Chart.ExtractSourceData = function (sheet: SocialCalc.Sheet, chart: ChartRecord)
     const hasMajorLabels = seriesInRows ? hasHeaderCol : hasHeaderRow;
     const hasMinorLabels = seriesInRows ? hasHeaderRow : hasHeaderCol;
 
+    const minorCap = Math.min(minorLen, minorStart + Chart.MAX_POINTS_PER_SERIES);
     for (let m = majorStart; m < majorLen; m++) {
+      if (!isScatter && series.length >= Chart.MAX_SERIES) break;
       let name = "Series " + (series.length + 1);
       const values: number[] = [];
-      for (let n = minorStart; n < minorLen; n++) {
+      for (let n = minorStart; n < minorCap; n++) {
         const cellInfo = seriesInRows ? grid[m]![n]! : grid[n]![m]!;
         values.push(cellInfo.isNumber ? cellInfo.num : 0);
       }
@@ -651,12 +666,13 @@ Chart.ExtractSourceData = function (sheet: SocialCalc.Sheet, chart: ChartRecord)
         xValues = values;
         continue;
       }
+      if (series.length >= Chart.MAX_SERIES) break;
       seriesNames.push(name);
       series.push(values);
     }
 
     if (!isScatter) {
-      for (let c = minorStart; c < minorLen; c++) {
+      for (let c = minorStart; c < minorCap; c++) {
         if (hasMinorLabels) {
           const labelCell = seriesInRows ? grid[0]![c] : grid[c]![0];
           categories.push(labelCell && labelCell.text ? labelCell.text : String(c + 1));

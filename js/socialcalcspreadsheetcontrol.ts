@@ -5029,10 +5029,16 @@ SpreadsheetControlSC.PreparePrintArea = function (s: any) {
     document.head.appendChild(pageStyleEle);
   }
   var pageSize = attribs.printorientation == "landscape" ? "landscape" : "portrait";
-  var pageMargin = attribs.printmargins || "0.75in";
+  var rawMargin = typeof attribs.printmargins == "string" ? attribs.printmargins.trim() : "";
+  var pageMargin =
+    /^\d+(?:\.\d+)?(?:in|cm|mm|pt|px)(?:\s+\d+(?:\.\d+)?(?:in|cm|mm|pt|px)){0,3}$/i.test(rawMargin)
+      ? rawMargin
+      : "0.75in";
   var pageRule = "@page { size: " + pageSize + "; margin: " + pageMargin + "; }";
-  if (attribs.printscale && attribs.printscale != 100) {
-    pageRule += " .sc-print-area { zoom: " + attribs.printscale / 100 + "; }";
+  var rawScale = Number(attribs.printscale);
+  if (Number.isFinite(rawScale) && rawScale > 0 && rawScale != 100) {
+    var clampedScale = Math.max(10, Math.min(400, rawScale));
+    pageRule += " .sc-print-area { zoom: " + clampedScale / 100 + "; }";
   }
   pageStyleEle.textContent = pageRule;
 };

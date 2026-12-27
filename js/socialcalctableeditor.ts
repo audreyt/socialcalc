@@ -1364,6 +1364,7 @@ TableEditorSC.EditorSheetStatusCallback = function (
     // eddy EditorSheetStatusCallback {
     case "emailing":
     case "confirmemailsent":
+    case "commandrejected":
       break;
     // } EditorSheetStatusCallback eddy
 
@@ -1486,6 +1487,9 @@ TableEditorSC.EditorGetStatuslineString = function (
       params.emailing = "sent";
       if (typeof params.emailreponse === "undefined") params.emailreponse = "";
       params.emailreponse += arg;
+      break;
+    case "commandrejected":
+      progress = typeof arg === "string" && arg ? arg : status;
       break;
     // } eddy EditorGetStatuslineString
 

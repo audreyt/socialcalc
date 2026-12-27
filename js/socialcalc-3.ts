@@ -8025,11 +8025,21 @@ SC.RenderCell = function (
   //!!!!!!!!!
   // NOTE: csss is not supported yet.
   // csss needs to be parsed into pieces to override just the attributes specified, not all with assignment to cssText.
-  if (cell.cssc !== undefined) {
-    if (noElement) {
-      result.className = (result.className ? result.className + " " : "") + cell.cssc;
-    } else {
-      result.classList.add(cell.cssc);
+  if (cell.cssc !== undefined && !SocialCalc.Callbacks.untrustedContent) {
+    var csscTokens = String(cell.cssc)
+      .trim()
+      .split(/\s+/)
+      .filter(function (tok) {
+        return /^[A-Za-z0-9_-]+$/.test(tok);
+      });
+    if (csscTokens.length) {
+      if (noElement) {
+        result.className = (result.className ? result.className + " " : "") + csscTokens.join(" ");
+      } else {
+        for (var ci = 0; ci < csscTokens.length; ci++) {
+          result.classList.add(csscTokens[ci]);
+        }
+      }
     }
   }
 

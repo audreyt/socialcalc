@@ -45,6 +45,10 @@ declare namespace SocialCalc {
     PALETTE: string[];
     MIN_SIZE_PX: number;
     MAX_SIZE_PX: number;
+    MAX_SOURCE_RANGES: number;
+    MAX_SOURCE_CELLS: number;
+    MAX_SERIES: number;
+    MAX_POINTS_PER_SERIES: number;
     PLACEMENT_OK: number;
     PLACEMENT_ANCHOR_OUT_OF_BOUNDS: number;
     PLACEMENT_INVALID_SIZE: number;
