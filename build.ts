@@ -140,6 +140,7 @@ const coreFiles = [
   "socialcalctableeditor.js",
   "formatnumber2.js",
   "workday-kernel.generated.js",
+  "array-shape-kernel.generated.js",
   "formula1.js",
   "formula-parse.ts",
   "formula-operand.ts",

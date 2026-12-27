@@ -38,6 +38,20 @@ const CORE_EXPORTS = {
     "workday_step",
     "networkdays_count",
   ],
+  "array-shape": [
+    "plan_rect",
+    "transpose_dims",
+    "transpose_pos",
+    "choose_indices",
+    "select_extent",
+    "tocol_filter",
+    "plan_wrap",
+    "wrap_slot",
+    "plan_expand",
+    "expand_is_src",
+    "plan_stack",
+    "stack_is_src",
+  ],
 };
 
 /** @returns {string[]} */

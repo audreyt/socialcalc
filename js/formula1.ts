@@ -13249,22 +13249,34 @@ function ArrayOrScalar(
   return mat || { rows: 1, cols: 1, cells: [[{ type: source.type, value: source.value }]] };
 }
 
-/** Reuses the verified PlanSpillStatus precedence (shape/bounds/budget) to
- * bound newly constructed rectangles (SEQUENCE/HSTACK/VSTACK/WRAPROWS/
- * WRAPCOLS/EXPAND) before they are materialized, anchored at 1,1 since the
- * eventual spill anchor is not yet known at evaluation time. */
-function WithinSpillBudget(rows: number, cols: number): boolean {
-  return (
-    FormulaMut.PlanSpillStatus(
-      1,
-      1,
-      rows,
-      cols,
-      FormulaMut.SPILL_MAX_COL,
-      FormulaMut.SPILL_MAX_ROW,
-      FormulaMut.SPILL_MAX_CELLS,
-    ) === 0
-  );
+// Host glue for the verified Bend array-shape planning kernel (core/array-shape/).
+// Clamps integer inputs into 0..AS_NAT_LIMIT (2^47 - 1) so emitted Bend Nat
+// arithmetic never exceeds 2^48 - 1.
+const AS_NAT_LIMIT = 140737488355327;
+const AS_FWD: ArrayShapeKernelTypes.Dir = { $: "Fwd" };
+const AS_REV: ArrayShapeKernelTypes.Dir = { $: "Rev" };
+const AS_VAL: ArrayShapeKernelTypes.CellKind = { $: "Val" };
+const AS_BLANK: ArrayShapeKernelTypes.CellKind = { $: "Blank" };
+const AS_ERR: ArrayShapeKernelTypes.CellKind = { $: "Err" };
+const AS_NIL: ArrayShapeKernelTypes.List<never> = { $: "Nil" };
+
+function asNat(n: number): number {
+  if (!(n > 0)) return 0;
+  if (n > AS_NAT_LIMIT) return AS_NAT_LIMIT;
+  return Math.trunc(n);
+}
+
+function asSigned(n: number): ArrayShapeKernelTypes.Signed {
+  if (n < 0) return { $: "Signed", dir: AS_REV, mag: asNat(-n) };
+  return { $: "Signed", dir: AS_FWD, mag: asNat(n) };
+}
+
+function asList<T>(items: T[]): ArrayShapeKernelTypes.List<T> {
+  var list: ArrayShapeKernelTypes.List<T> = AS_NIL;
+  for (var i = items.length - 1; i >= 0; i--) {
+    list = { $: "Con", head: items[i]!, tail: list };
+  }
+  return list;
 }
 
 /** Default pad value for HSTACK/VSTACK gaps, WRAPROWS/WRAPCOLS overflow, and
@@ -13310,16 +13322,22 @@ FormulaMut.ArrayShapeFunctions = function (
     return n;
   };
 
+  var K = ArrayShapeKernel;
+  var maxC = FormulaMut.SPILL_MAX_COL;
+  var maxR = FormulaMut.SPILL_MAX_ROW;
+  var maxCells = FormulaMut.SPILL_MAX_CELLS;
+  var failPlan = (p: ArrayShapeKernelTypes.DimOut) =>
+    fail(p.$ === "DimNum" ? "e#NUM!" : "e#VALUE!");
   if (fname == "SEQUENCE") {
     var rows = readInt();
-    if (rows == null || rows <= 0) {
+    if (rows == null) {
       fail();
       return;
     }
     var cols = 1;
     if (foperand.length) {
       var colsArg = readInt();
-      if (colsArg == null || colsArg <= 0) {
+      if (colsArg == null) {
         fail();
         return;
       }
@@ -13337,45 +13355,36 @@ FormulaMut.ArrayShapeFunctions = function (
     }
     if (foperand.length) {
       var stepArg = scf.OperandAsNumber(sheet, foperand);
-      if (stepArg.type.charAt(0) != "n" || !Number.isFinite(Number(stepArg.value))) {
-        fail();
-        return;
-      }
+      if (stepArg.type.charAt(0) != "n" || !Number.isFinite(Number(stepArg.value))) return fail();
       step = Number(stepArg.value);
     }
-    if (!WithinSpillBudget(rows, cols)) {
-      fail("e#NUM!");
-      return;
-    }
+    var seqPlan = K.plan_rect(asNat(rows), asNat(cols), maxC, maxR, maxCells);
+    if (seqPlan.$ !== "DimOk") return failPlan(seqPlan);
     var seqCells: SocialCalc.FormulaArrayCell[][] = [];
-    for (var sr = 0; sr < rows; sr++) {
+    for (var sr = 0; sr < seqPlan.rows; sr++) {
       var seqRow: SocialCalc.FormulaArrayCell[] = [];
-      for (var sc = 0; sc < cols; sc++) {
-        seqRow.push({ type: "n", value: start + (sr * cols + sc) * step });
+      for (var sc = 0; sc < seqPlan.cols; sc++) {
+        seqRow.push({ type: "n", value: start + (sr * seqPlan.cols + sc) * step });
       }
       seqCells.push(seqRow);
     }
-    pushArray({ rows: rows, cols: cols, cells: seqCells });
-    return;
+    return pushArray({ rows: seqPlan.rows, cols: seqPlan.cols, cells: seqCells });
   }
-
-  // Every remaining function reads a source array as its first argument.
   var source = scf.TopOfStackValueAndType(sheet, foperand);
   var array = scf.MaterializeArray(sheet, source);
-  if (!array) {
-    fail();
-    return;
-  }
-
+  if (!array) return fail();
   if (fname == "TRANSPOSE") {
+    var trDims = K.transpose_dims(asNat(array.rows), asNat(array.cols));
     var trCells: SocialCalc.FormulaArrayCell[][] = [];
-    for (var tr = 0; tr < array.cols; tr++) {
+    for (var tr = 0; tr < trDims.rows; tr++) {
       var trRow: SocialCalc.FormulaArrayCell[] = [];
-      for (var tc = 0; tc < array.rows; tc++) trRow.push(array.cells[tc]![tr]!);
+      for (var tc = 0; tc < trDims.cols; tc++) {
+        var sp = K.transpose_pos(tr, tc);
+        trRow.push(array.cells[sp.row]![sp.col]!);
+      }
       trCells.push(trRow);
     }
-    pushArray({ rows: array.cols, cols: array.rows, cells: trCells });
-    return;
+    return pushArray({ rows: trDims.rows, cols: trDims.cols, cells: trCells });
   }
 
   if (fname == "FILTER") {
@@ -13522,31 +13531,36 @@ FormulaMut.ArrayShapeFunctions = function (
   }
 
   if (fname == "CHOOSECOLS" || fname == "CHOOSEROWS") {
-    if (!foperand.length) {
-      fail();
-      return;
-    }
     var chooseByCol = fname == "CHOOSECOLS";
-    var extent = chooseByCol ? array.cols : array.rows;
-    var picked: number[] = [];
+    var requested: ArrayShapeKernelTypes.Signed[] = [];
     while (foperand.length) {
       var idx = readInt();
-      if (idx == null || idx == 0 || Math.abs(idx) > extent) {
+      if (idx == null) {
         fail();
         return;
       }
-      picked.push(idx > 0 ? idx - 1 : extent + idx);
+      requested.push(asSigned(idx));
+    }
+    var chosen = K.choose_indices(asNat(chooseByCol ? array.cols : array.rows), asList(requested));
+    if (chosen.$ === "None") {
+      fail();
+      return;
+    }
+    var picked: number[] = [];
+    for (var cCur = chosen.value; cCur.$ === "Con"; cCur = cCur.tail) {
+      picked.push(cCur.head);
     }
     var chosenCells: SocialCalc.FormulaArrayCell[][] = [];
-    if (chooseByCol)
+    if (chooseByCol) {
+      var srcCells = array.cells;
       for (var ccr = 0; ccr < array.rows; ccr++) {
-        var ccRow: SocialCalc.FormulaArrayCell[] = [];
-        for (var ccc = 0; ccc < picked.length; ccc++) ccRow.push(array.cells[ccr]![picked[ccc]!]!);
-        chosenCells.push(ccRow);
+        chosenCells.push(picked.map((p) => srcCells[ccr]![p]!));
       }
-    else
-      for (var ccq = 0; ccq < picked.length; ccq++)
+    } else {
+      for (var ccq = 0; ccq < picked.length; ccq++) {
         chosenCells.push(array.cells[picked[ccq]!]!.slice());
+      }
+    }
     pushArray({
       rows: chooseByCol ? array.rows : picked.length,
       cols: chooseByCol ? picked.length : array.cols,
@@ -13565,33 +13579,32 @@ FormulaMut.ArrayShapeFunctions = function (
       fail();
       return;
     }
-    var takeCols: number | null = null;
-    if (foperand.length) {
-      takeCols = readInt();
-      if (takeCols == null) {
-        fail();
-        return;
-      }
+    var hasCols = foperand.length > 0;
+    var takeCols = hasCols ? readInt() : null;
+    if (hasCols && takeCols == null) {
+      fail();
+      return;
     }
     var isTake = fname == "TAKE";
-    var rowRange = SelectExtent(array.rows, takeRows, isTake);
-    if (!rowRange) {
+    var rowRange = K.select_extent(asNat(array.rows), asSigned(takeRows), isTake);
+    if (rowRange.$ === "SpanCalc") {
       fail("e#CALC!");
       return;
     }
     var colRange =
       takeCols == null
-        ? { start: 0, count: array.cols }
-        : SelectExtent(array.cols, takeCols, isTake);
-    if (!colRange) {
+        ? { $: "SpanOk" as const, start: 0, count: array.cols }
+        : K.select_extent(asNat(array.cols), asSigned(takeCols), isTake);
+    if (colRange.$ === "SpanCalc") {
       fail("e#CALC!");
       return;
     }
     var tdCells: SocialCalc.FormulaArrayCell[][] = [];
     for (var tdr = 0; tdr < rowRange.count; tdr++) {
       var tdRow: SocialCalc.FormulaArrayCell[] = [];
-      for (var tdc = 0; tdc < colRange.count; tdc++)
+      for (var tdc = 0; tdc < colRange.count; tdc++) {
         tdRow.push(array.cells[rowRange.start + tdr]![colRange.start + tdc]!);
+      }
       tdCells.push(tdRow);
     }
     pushArray({ rows: rowRange.count, cols: colRange.count, cells: tdCells });
@@ -13606,7 +13619,7 @@ FormulaMut.ArrayShapeFunctions = function (
     var ignoreMode = 0;
     if (foperand.length) {
       var ignoreArg = readInt();
-      if (ignoreArg == null || ignoreArg < 0 || ignoreArg > 3) {
+      if (ignoreArg == null || ignoreArg < 0) {
         fail();
         return;
       }
@@ -13621,75 +13634,80 @@ FormulaMut.ArrayShapeFunctions = function (
       }
       scanByColumn = Number(scanArg.value) != 0;
     }
-    var flat: SocialCalc.FormulaArrayCell[] = [];
-    var pushIf = function (cell: SocialCalc.FormulaArrayCell) {
-      var skipBlank = (ignoreMode == 1 || ignoreMode == 3) && cell.type == "b";
-      var skipError = (ignoreMode == 2 || ignoreMode == 3) && cell.type.charAt(0) == "e";
-      if (!skipBlank && !skipError) flat.push(cell);
+    var scanned: SocialCalc.FormulaArrayCell[] = [];
+    var kinds: ArrayShapeKernelTypes.CellKind[] = [];
+    var pushScan = (cell: SocialCalc.FormulaArrayCell) => {
+      scanned.push(cell);
+      kinds.push(cell.type == "b" ? AS_BLANK : cell.type.charAt(0) == "e" ? AS_ERR : AS_VAL);
     };
     if (scanByColumn) {
-      for (var tcc = 0; tcc < array.cols; tcc++)
-        for (var tcr = 0; tcr < array.rows; tcr++) pushIf(array.cells[tcr]![tcc]!);
+      for (var tcc = 0; tcc < array.cols; tcc++) {
+        for (var tcr = 0; tcr < array.rows; tcr++) {
+          pushScan(array.cells[tcr]![tcc]!);
+        }
+      }
     } else {
-      for (var trr = 0; trr < array.rows; trr++)
-        for (var trc = 0; trc < array.cols; trc++) pushIf(array.cells[trr]![trc]!);
+      for (var trr = 0; trr < array.rows; trr++) {
+        for (var trc = 0; trc < array.cols; trc++) {
+          pushScan(array.cells[trr]![trc]!);
+        }
+      }
     }
-    if (fname == "TOCOL") pushArray({ rows: flat.length, cols: 1, cells: flat.map((c) => [c]) });
-    else pushArray({ rows: 1, cols: flat.length, cells: [flat] });
+    var keptRes = K.tocol_filter(asNat(ignoreMode), asList(kinds));
+    if (keptRes.$ === "None") {
+      fail();
+      return;
+    }
+    var flat: SocialCalc.FormulaArrayCell[] = [];
+    for (var kCur = keptRes.value; kCur.$ === "Con"; kCur = kCur.tail) {
+      flat.push(scanned[kCur.head]!);
+    }
+    pushArray(
+      fname == "TOCOL"
+        ? { rows: flat.length, cols: 1, cells: flat.map((c) => [c]) }
+        : { rows: 1, cols: flat.length, cells: [flat] },
+    );
     return;
   }
 
   if (fname == "WRAPROWS" || fname == "WRAPCOLS") {
-    if (array.rows != 1 && array.cols != 1) {
-      fail();
-      return;
-    }
     if (foperand.length < 1 || foperand.length > 2) {
       fail();
       return;
     }
     var wrapCount = readInt();
-    if (wrapCount == null || wrapCount <= 0) {
+    if (wrapCount == null || wrapCount < 0) {
       fail();
       return;
     }
-    var wrapPad = DEFAULT_PAD_CELL;
-    if (foperand.length) {
-      var padSource = scf.TopOfStackValueAndType(sheet, foperand);
-      wrapPad = ResolveScalarCell(sheet, padSource);
-    }
-    var wrapFlat: SocialCalc.FormulaArrayCell[] = [];
-    if (array.rows == 1)
-      for (var wfc = 0; wfc < array.cols; wfc++) wrapFlat.push(array.cells[0]![wfc]!);
-    else for (var wfr = 0; wfr < array.rows; wfr++) wrapFlat.push(array.cells[wfr]![0]!);
     var wrapByRows = fname == "WRAPROWS";
-    var wrapPrimary = Math.ceil(wrapFlat.length / wrapCount);
-    if (
-      !WithinSpillBudget(wrapByRows ? wrapPrimary : wrapCount, wrapByRows ? wrapCount : wrapPrimary)
-    ) {
-      fail("e#NUM!");
+    var wrapPlan = K.plan_wrap(
+      wrapByRows,
+      asNat(array.rows),
+      asNat(array.cols),
+      asNat(wrapCount),
+      maxC,
+      maxR,
+      maxCells,
+    );
+    if (wrapPlan.$ !== "DimOk") {
+      failPlan(wrapPlan);
       return;
     }
+    var wrapPad = foperand.length
+      ? ResolveScalarCell(sheet, scf.TopOfStackValueAndType(sheet, foperand))
+      : DEFAULT_PAD_CELL;
+    var wrapFlat = array.rows == 1 ? array.cells[0]!.slice() : array.cells.map((r) => r[0]!);
     var wrapCells: SocialCalc.FormulaArrayCell[][] = [];
-    if (wrapByRows) {
-      for (var wr = 0; wr < wrapPrimary; wr++) {
-        var wRow: SocialCalc.FormulaArrayCell[] = [];
-        for (var wc = 0; wc < wrapCount; wc++) {
-          var flatIdx = wr * wrapCount + wc;
-          wRow.push(flatIdx < wrapFlat.length ? wrapFlat[flatIdx]! : wrapPad);
-        }
-        wrapCells.push(wRow);
+    for (var wr = 0; wr < wrapPlan.rows; wr++) {
+      var wRow: SocialCalc.FormulaArrayCell[] = [];
+      for (var wc = 0; wc < wrapPlan.cols; wc++) {
+        var slot = K.wrap_slot(wrapFlat.length, wrapCount, wrapByRows, wr, wc);
+        wRow.push(slot.$ === "From" ? wrapFlat[slot.idx]! : wrapPad);
       }
-      pushArray({ rows: wrapPrimary, cols: wrapCount, cells: wrapCells });
-    } else {
-      for (var wr2 = 0; wr2 < wrapCount; wr2++) wrapCells.push([]);
-      for (var wc2 = 0; wc2 < wrapPrimary; wc2++)
-        for (var wr3 = 0; wr3 < wrapCount; wr3++) {
-          var flatIdx2 = wc2 * wrapCount + wr3;
-          wrapCells[wr3]!.push(flatIdx2 < wrapFlat.length ? wrapFlat[flatIdx2]! : wrapPad);
-        }
-      pushArray({ rows: wrapCount, cols: wrapPrimary, cells: wrapCells });
+      wrapCells.push(wRow);
     }
+    pushArray({ rows: wrapPlan.rows, cols: wrapPlan.cols, cells: wrapCells });
     return;
   }
 
@@ -13699,7 +13717,7 @@ FormulaMut.ArrayShapeFunctions = function (
       return;
     }
     var expRows = readInt();
-    if (expRows == null || expRows < array.rows) {
+    if (expRows == null || expRows < 0) {
       fail();
       return;
     }
@@ -13709,68 +13727,72 @@ FormulaMut.ArrayShapeFunctions = function (
     // argument is always columns, never pad_with.
     if (foperand.length) {
       var expColsArg = readInt();
-      if (expColsArg == null || expColsArg < array.cols) {
+      if (expColsArg == null || expColsArg < 0) {
         fail();
         return;
       }
       expCols = expColsArg;
     }
-    var expPad = DEFAULT_PAD_CELL;
-    if (foperand.length) {
-      var expPadSource = scf.TopOfStackValueAndType(sheet, foperand);
-      expPad = ResolveScalarCell(sheet, expPadSource);
-    }
-    if (!WithinSpillBudget(expRows, expCols)) {
-      fail("e#NUM!");
+    var expPlan = K.plan_expand(
+      asNat(array.rows),
+      asNat(array.cols),
+      asNat(expRows),
+      asNat(expCols),
+      maxC,
+      maxR,
+      maxCells,
+    );
+    if (expPlan.$ !== "DimOk") {
+      failPlan(expPlan);
       return;
     }
+    var expPad = foperand.length
+      ? ResolveScalarCell(sheet, scf.TopOfStackValueAndType(sheet, foperand))
+      : DEFAULT_PAD_CELL;
     var expCells: SocialCalc.FormulaArrayCell[][] = [];
-    for (var er = 0; er < expRows; er++) {
+    for (var er = 0; er < expPlan.rows; er++) {
       var eRow: SocialCalc.FormulaArrayCell[] = [];
-      for (var ec = 0; ec < expCols; ec++)
-        eRow.push(er < array.rows && ec < array.cols ? array.cells[er]![ec]! : expPad);
+      for (var ec = 0; ec < expPlan.cols; ec++) {
+        eRow.push(K.expand_is_src(array.rows, array.cols, er, ec) ? array.cells[er]![ec]! : expPad);
+      }
       expCells.push(eRow);
     }
-    pushArray({ rows: expRows, cols: expCols, cells: expCells });
+    pushArray({ rows: expPlan.rows, cols: expPlan.cols, cells: expCells });
     return;
   }
 
   if (fname == "HSTACK" || fname == "VSTACK") {
     var stackArrays: SocialCalc.FormulaArrayValue[] = [];
     while (foperand.length) {
-      var stackSource = scf.TopOfStackValueAndType(sheet, foperand);
-      stackArrays.unshift(ArrayOrScalar(sheet, stackSource));
+      stackArrays.unshift(ArrayOrScalar(sheet, scf.TopOfStackValueAndType(sheet, foperand)));
     }
     stackArrays.unshift(array);
     var isH = fname == "HSTACK";
-    var stackRows = isH
-      ? Math.max.apply(
-          null,
-          stackArrays.map((a) => a.rows),
-        )
-      : 0;
-    var stackCols = isH
-      ? 0
-      : Math.max.apply(
-          null,
-          stackArrays.map((a) => a.cols),
-        );
-    for (var sa = 0; sa < stackArrays.length; sa++) {
-      if (isH) stackCols += stackArrays[sa]!.cols;
-      else stackRows += stackArrays[sa]!.rows;
-    }
-    if (!WithinSpillBudget(stackRows, stackCols)) {
-      fail("e#NUM!");
+    var stackPlan = K.plan_stack(
+      isH,
+      asList(
+        stackArrays.map((a) => ({ $: "Dims" as const, rows: asNat(a.rows), cols: asNat(a.cols) })),
+      ),
+      maxC,
+      maxR,
+      maxCells,
+    );
+    if (stackPlan.$ !== "DimOk") {
+      failPlan(stackPlan);
       return;
     }
-    var stackCells: SocialCalc.FormulaArrayCell[][] = [];
-    for (var str = 0; str < stackRows; str++) stackCells.push([]);
+    var stackRows = stackPlan.rows;
+    var stackCols = stackPlan.cols;
+    var stackCells: SocialCalc.FormulaArrayCell[][] = Array.from({ length: stackRows }, () => []);
     if (isH) {
       for (var hr = 0; hr < stackRows; hr++) {
         for (var hi = 0; hi < stackArrays.length; hi++) {
           var ha = stackArrays[hi]!;
-          for (var hc = 0; hc < ha.cols; hc++)
-            stackCells[hr]!.push(hr < ha.rows ? ha.cells[hr]![hc]! : DEFAULT_PAD_CELL);
+          for (var hc = 0; hc < ha.cols; hc++) {
+            stackCells[hr]!.push(
+              K.stack_is_src(ha.rows, hr) ? ha.cells[hr]![hc]! : DEFAULT_PAD_CELL,
+            );
+          }
         }
       }
     } else {
@@ -13778,8 +13800,11 @@ FormulaMut.ArrayShapeFunctions = function (
       for (var vi = 0; vi < stackArrays.length; vi++) {
         var va = stackArrays[vi]!;
         for (var vr = 0; vr < va.rows; vr++) {
-          for (var vc = 0; vc < stackCols; vc++)
-            stackCells[vrOffset + vr]!.push(vc < va.cols ? va.cells[vr]![vc]! : DEFAULT_PAD_CELL);
+          for (var vc = 0; vc < stackCols; vc++) {
+            stackCells[vrOffset + vr]!.push(
+              K.stack_is_src(va.cols, vc) ? va.cells[vr]![vc]! : DEFAULT_PAD_CELL,
+            );
+          }
         }
         vrOffset += va.rows;
       }
@@ -13790,31 +13815,6 @@ FormulaMut.ArrayShapeFunctions = function (
 
   fail();
 };
-
-/** Resolve a TAKE/DROP extent along one axis. `count` may be negative
- * (count from the end). TAKE clamps to the available extent (matches
- * Excel: over-requesting returns everything, never an error); DROP fails
- * with #CALC! when it would remove every element on that axis (Excel
- * disallows a 0-sized dynamic array). Returns null for a #CALC! condition. */
-function SelectExtent(
-  extent: number,
-  count: number,
-  isTake: boolean,
-): { start: number; count: number } | null {
-  if (isTake) {
-    if (count == 0) return null;
-    // extent (array.rows/array.cols) is always >= 1: MaterializeArray only
-    // ever returns rectangles sourced from DecodeRangeParts (nrows/ncols
-    // both >= 1) or an already-built array value, so n = min(|count|,
-    // extent) can never reach 0 here.
-    var n = Math.min(Math.abs(count), extent);
-    return count > 0 ? { start: 0, count: n } : { start: extent - n, count: n };
-  }
-  var drop = Math.min(Math.abs(count), extent);
-  if (drop >= extent) return null;
-  var remaining = extent - drop;
-  return count >= 0 ? { start: drop, count: remaining } : { start: 0, count: remaining };
-}
 
 FormulaMut.FunctionList["FILTER"] = [FormulaMut.ArrayShapeFunctions, -2, "filter", null, "lookup"];
 FormulaMut.FunctionList["SEQUENCE"] = [
