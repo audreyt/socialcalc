@@ -212,13 +212,31 @@ law plan_rect_max_cells_ok:
   {K.plan_rect(200n, 500n, 702n, 65536n, 100000n) == K.DimOk{200n, 500n} : K.DimOut}
 
 law plan_rect_max_cells_over:
-  {K.plan_rect(200n, 501n, 702n, 65536n, 100000n) == K.DimNum{} : K.DimOut}
+  for +rows: Nat
+  for +cols: Nat
+  for +max_col: Nat
+  for +max_row: Nat
+  for +max_cells: Nat
+  for rpos: {Nat.is_ge(rows, 1n) == True{} : Bool}
+  for cpos: {Nat.is_ge(cols, 1n) == True{} : Bool}
+  for over: {Nat.is_gt(Nat.mul(rows, cols), max_cells) == True{} : Bool}
+  {K.plan_rect(rows, cols, max_col, max_row, max_cells) == K.DimNum{} : K.DimOut}
 
 law plan_rect_zero_beats_bounds_r:
-  {K.plan_rect(0n, 703n, 702n, 65536n, 100000n) == K.DimValue{} : K.DimOut}
+  for +cols: Nat
+  for +max_col: Nat
+  for +max_row: Nat
+  for +max_cells: Nat
+  for over: {Nat.is_gt(cols, max_col) == True{} : Bool}
+  {K.plan_rect(0n, cols, max_col, max_row, max_cells) == K.DimValue{} : K.DimOut}
 
 law plan_rect_zero_beats_bounds_c:
-  {K.plan_rect(65537n, 0n, 702n, 65536n, 100000n) == K.DimValue{} : K.DimOut}
+  for +rows: Nat
+  for +max_col: Nat
+  for +max_row: Nat
+  for +max_cells: Nat
+  for over: {Nat.is_gt(rows, max_row) == True{} : Bool}
+  {K.plan_rect(rows, 0n, max_col, max_row, max_cells) == K.DimValue{} : K.DimOut}
 
 # ---- 2. TRANSPOSE involution ----
 
@@ -412,7 +430,9 @@ law tocol_mode_3:
   {K.tocol_filter(3n, Con{K.Val{}, Con{K.Blank{}, Con{K.Err{}, Nil{}}}}) == Some{Con{0n, Nil{}}} : Maybe<&2, List<&2, Nat>>}
 
 law tocol_mode_4:
-  {K.tocol_filter(4n, Con{K.Val{}, Nil{}}) == None{} : Maybe<&2, List<&2, Nat>>}
+  for +k: Nat
+  for +kinds: List<&2, K.CellKind>
+  {K.tocol_filter(Nat.add(4n, k), kinds) == None{} : Maybe<&2, List<&2, Nat>>}
 
 # ---- 6. WRAPROWS / WRAPCOLS ----
 

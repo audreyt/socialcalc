@@ -91,13 +91,30 @@ These checks answer different questions:
   equivalence. A missing proof or a type error is not a refutation.
   The wider `scripts/core-mutants.mjs` sweep remains manual.
 
-| Kernel      | Generated proofs | Bound laws |   Total |
-| ----------- | ---------------: | ---------: | ------: |
-| formula-ref |                2 |         39 |      41 |
-| workday     |               49 |         12 |      61 |
-| array-shape |               90 |          4 |      94 |
-| spill-pivot |               62 |          2 |      64 |
-| **Total**   |          **203** |     **57** | **260** |
+| Kernel      | Generated proofs | Bound laws | Quantified laws |  Finite-domain / worked examples |   Total |
+| ----------- | ---------------: | ---------: | --------------: | -------------------------------: | ------: |
+| formula-ref |                2 |         39 |              41 |                                0 |      41 |
+| workday     |               49 |         12 |              26 |       35 (18 codes, 17 examples) |      61 |
+| array-shape |               90 |          4 |              44 |                    50 (examples) |      94 |
+| spill-pivot |               62 |          2 |              42 | 22 (18 finite cases, 4 examples) |      64 |
+| **Total**   |          **203** |     **57** |         **153** |                          **107** | **260** |
+
+Only the **153** universally quantified declarations (`for ...`) are proved for
+all inputs in their kernel domain. The remaining **107** zero-quantifier
+declarations are **finite-domain case enumerations** (36: all 18 discrete
+`WORKDAY.INTL` weekend codes plus exhaustive `Bool`/`ValKind` tables in
+`spill-pivot`) and **concrete worked examples** (71) kept beside the quantified
+laws so putting the same wrong spec into both `kernel.bend` and `LAWS.bend`
+fails on concrete inputs. Do not describe worked examples as universal proofs.
+
+- **Does the host adapter hand real inputs to the proved kernel?**
+  `vp run check:adapter-mutants` (run in both `ci.yml` and `scripts/check-bend-ci.sh`)
+  verifies that every kernel function named in `core/*/LAWS.bend` has at least
+  one host-adapter mutant in `dist/SocialCalc.js` (including forcing
+  `is_blank: false`, dropping foreign-owner/merged checks, and collapsing
+  `formula-ref`, `workday`, and `array-shape` arguments) and requires end-to-end
+  probes to kill every mutant. That check tests the TypeScript host adapters; it
+  is a mutation gate, not a formal proof of the host.
 
 The two closed mutation cases are separate from these totals. When adding
 a law, update its proof, the count in `scripts/check-core-proofs.mjs` and

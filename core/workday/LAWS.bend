@@ -134,7 +134,8 @@ law decode_code_invalid_10:
   {K.decode_weekend_code(10n) == None{} : Maybe<&2, Nat>}
 
 law decode_code_invalid_18:
-  {K.decode_weekend_code(18n) == None{} : Maybe<&2, Nat>}
+  for +k: Nat
+  {K.decode_weekend_code(Nat.add(18n, k)) == None{} : Maybe<&2, Nat>}
 
 law decoded_code_is_legal:
   for +code: Nat
@@ -161,7 +162,8 @@ law legal_mask_rejects_127:
   {K.is_legal_mask(127n) == False{} : Bool}
 
 law legal_mask_rejects_128:
-  {K.is_legal_mask(128n) == False{} : Bool}
+  for +k: Nat
+  {K.is_legal_mask(Nat.add(127n, k)) == False{} : Bool}
 
 law legal_mask_has_open_day:
   for +mask: Nat

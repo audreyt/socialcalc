@@ -11,8 +11,11 @@ Version **3.3.3** retains the 3.3.2 pivot header fix for saves, CSV and
 range copies. It changes how we test and publish the package, not the
 spreadsheet API. The release process verifies the same tarball before and
 after manual approval.
-Independent checks cover all 260 Bend kernel laws and the generated
-formula-reference JavaScript. Consumers do not need the proof tools.
+Independent checks cover the four Bend 2 kernels (153 universally quantified
+laws, 36 finite-domain enumerations, and 71 concrete worked examples) and the
+generated formula-reference JavaScript, and CI enforces an adapter-mutant gate
+across all four host adapters (`vp run check:adapter-mutants`). Consumers do
+not need the proof tools.
 
 ## Install and requirements
 
@@ -463,41 +466,24 @@ Four pure algorithmic policy surfaces live in proved Bend 2 kernels under
 `vp run core:build` proves all four kernels with Bend 2.0.41, emits the
 `js/*-kernel.generated.js` global scripts, and updates `core/core.lock.json`;
 `vp run core:check` re-proves and verifies the emitted output. Both the Bend
-and release workflows also check the emitted formula JS against Bend, prove
-the four kernels' 260 laws with AnTT, and require two named mutation
-refutations. See [independent checks](core/README.md#independent-checks)
-for commands and trust boundaries.
+and release workflows also check the emitted formula JS against Bend, check the
+four kernels' 260 Bend declarations with AnTT (153 universally quantified laws,
+36 finite-domain enumerations, and 71 concrete worked examples — see
+[core/README.md](core/README.md#independent-checks)), run the host
+adapter-mutant gate (`vp run check:adapter-mutants`), and require two named
+kernel mutation refutations.
 
-### LemmaScript verification
+### LemmaScript facades (sampled against the shipping bundle)
 
 `lsc` 0.5.13 extracts top-level `function` declarations without `export`, but
 silently skips function expressions assigned to a property (`F.name = function`),
-which is how shipping `js/*.ts` files attach APIs. The exported `lemma/*.ts`
-facades mirror selected pure behavior, Dafny/Lean reason about those facades,
-and Vitest compares them with the shipping bundle. This is a formal boundary
-around the named policies, not a proof of the full DOM or command system.
-
-| Facade                   | Verified surface                                                         | Dafny VCs |
-| ------------------------ | ------------------------------------------------------------------------ | --------: |
-| `lemma/a1.ts`            | A1 clamp/coordinate algebra, absolute references, overflow `#REF!`       |        26 |
-| `lemma/eval-ops.ts`      | `/` and `&` type/error propagation                                       |         4 |
-| `lemma/lookup-result.ts` | exact-before-wildcard-before-miss lookup precedence                      |         3 |
-| `lemma/spill.ts`         | dynamic-array spill rectangle/claim/resize/UNIQUE/SORT policies          |        15 |
-| `lemma/protect.ts`       | sheet/cell protection editability policy (readonly, protected, unlocked) |         2 |
-
-Total: **50 Dafny verification conditions**. The complete lookup table row scan
-remains runtime-tested.
-
-| Facade                   | Verified surface                                                   | Dafny VCs |
-| ------------------------ | ------------------------------------------------------------------ | --------: |
-| `lemma/a1.ts`            | A1 clamp/coordinate algebra, absolute references, overflow `#REF!` |        26 |
-| `lemma/eval-ops.ts`      | `/` and `&` type/error propagation                                 |         4 |
-| `lemma/lookup-result.ts` | exact-before-wildcard-before-miss lookup precedence                |         3 |
-| `lemma/spill.ts`         | dynamic-array spill rectangle/claim/resize/UNIQUE/SORT policies    |        15 |
-| `lemma/condfmt.ts`       | conditional-formatting rule match and ordered stop/precedence      |         8 |
-
-Total: **56 Dafny verification conditions**. The complete lookup table row
-scan and rule-scanning/formula-evaluation runtime remain runtime-tested.
+which is how shipping `js/*.ts` files attach APIs. The 20 files listed in
+`LemmaScript-files.txt` (`lemma/*.ts`) are standalone facades that are neither
+bundled into `dist/SocialCalc.js` nor published to npm. Dafny and Lean check
+specifications of those standalone facades only; Vitest compares them with
+`dist/SocialCalc.js` by **sampled testing**, not by formal proof. Nothing in
+that sampled comparison proves equivalence with the shipping bundle, DOM, or
+command system.
 
 | Command                     | Purpose                                                             |
 | --------------------------- | ------------------------------------------------------------------- |

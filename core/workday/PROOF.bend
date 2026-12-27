@@ -802,7 +802,7 @@ def L.decode_code_invalid_0(): {==}
 def L.decode_code_invalid_8(): {==}
 def L.decode_code_invalid_9(): {==}
 def L.decode_code_invalid_10(): {==}
-def L.decode_code_invalid_18(): {==}
+def L.decode_code_invalid_18(k): {==}
 
 law code_some_legal:
   for +m: Nat
@@ -845,7 +845,12 @@ def L.legal_mask_0(): {==}
 def L.legal_mask_96(): {==}
 def L.legal_mask_126(): {==}
 def L.legal_mask_rejects_127(): {==}
-def L.legal_mask_rejects_128(): {==}
+def L.legal_mask_rejects_128(k):
+  match k:
+    case 0n:
+      {==}
+    case 1n+_:
+      {==}
 
 def mask_tail_1(+m: Nat) -> Bool:
   Bool.or(Bool.not(L.spec_mask_bit(m, 1n)),

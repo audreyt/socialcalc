@@ -580,14 +580,25 @@ def L.plan_rect_max_row_over():
 def L.plan_rect_max_cells_ok():
   {==}
 
-def L.plan_rect_max_cells_over():
+def pick_dim_num(b: Bool) -> {Bool.pick(K.DimOut, b, K.DimNum{}, K.DimNum{}) == K.DimNum{} : K.DimOut}:
+  match b:
+    case True{}:
+      {==}
+    case False{}:
+      {==}
+
+def L.plan_rect_max_cells_over(rows, cols, max_col, max_row, max_cells, rpos, cpos, over):
+  %Equal.sym(K.DimOut, K.plan_rect(rows, cols, max_col, max_row, max_cells), L.spec_plan_rect(rows, cols, max_col, max_row, max_cells), L.plan_rect_matches_spec(rows, cols, max_col, max_row, max_cells)) : {_ == K.DimNum{} : K.DimOut}
+  %Equal.sym(Bool, Nat.is_ge(rows, 1n), True{}, rpos) : {Bool.pick(K.DimOut, Bool.and(_, Nat.is_ge(cols, 1n)), Bool.pick(K.DimOut, Bool.and(Nat.is_le(cols, max_col), Nat.is_le(rows, max_row)), Bool.pick(K.DimOut, Nat.is_le(Nat.mul(rows, cols), max_cells), K.DimOk{rows, cols}, K.DimNum{}), K.DimNum{}), K.DimValue{}) == K.DimNum{} : K.DimOut}
+  %Equal.sym(Bool, Nat.is_ge(cols, 1n), True{}, cpos) : {Bool.pick(K.DimOut, Bool.and(True{}, _), Bool.pick(K.DimOut, Bool.and(Nat.is_le(cols, max_col), Nat.is_le(rows, max_row)), Bool.pick(K.DimOut, Nat.is_le(Nat.mul(rows, cols), max_cells), K.DimOk{rows, cols}, K.DimNum{}), K.DimNum{}), K.DimValue{}) == K.DimNum{} : K.DimOut}
+  %Equal.sym(Bool, Nat.is_le(Nat.mul(rows, cols), max_cells), False{}, gt_not_le(Nat.mul(rows, cols), max_cells, over)) : {Bool.pick(K.DimOut, Bool.and(Nat.is_le(cols, max_col), Nat.is_le(rows, max_row)), Bool.pick(K.DimOut, _, K.DimOk{rows, cols}, K.DimNum{}), K.DimNum{}) == K.DimNum{} : K.DimOut}
+  pick_dim_num(Bool.and(Nat.is_le(cols, max_col), Nat.is_le(rows, max_row)))
+
+def L.plan_rect_zero_beats_bounds_r(cols, max_col, max_row, max_cells, over):
   {==}
 
-def L.plan_rect_zero_beats_bounds_r():
-  {==}
-
-def L.plan_rect_zero_beats_bounds_c():
-  {==}
+def L.plan_rect_zero_beats_bounds_c(rows, max_col, max_row, max_cells, over):
+  L.plan_rect_zero_cols(rows, max_col, max_row, max_cells)
 
 # ---- 2. TRANSPOSE ----
 
@@ -1043,7 +1054,7 @@ def L.tocol_mode_2():
 def L.tocol_mode_3():
   {==}
 
-def L.tocol_mode_4():
+def L.tocol_mode_4(k, kinds):
   {==}
 
 # ---- 6. WRAPROWS / WRAPCOLS ----

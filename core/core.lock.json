@@ -2,8 +2,8 @@
   "bend": "bend 2.0.41",
   "files": {
     "core/array-shape/kernel.bend": "7d73670fae2165e9f0aaffbc9981d56e436b149c2c57a776c01ad02fbe18c032",
-    "core/array-shape/LAWS.bend": "2cedb568d090052368f6c39ff0e9513e8a48e86d22a812fa2303ccb69bfea3f4",
-    "core/array-shape/PROOF.bend": "d8ef4640221101e5608bca0b6979813ec56106308992883508eea018bfc65273",
+    "core/array-shape/LAWS.bend": "f9cc2c57ec1c2c641040e5e5a30b293767d612583ad3707ccd45c59871537bb1",
+    "core/array-shape/PROOF.bend": "ef4735427b60103b862e035f6240c1078a4b8c665e5299549557c5c9132096d2",
     "js/array-shape-kernel.generated.js": "524972f8d2edc717b59b1e89494134ef92772d5a2b455d12233b8516a1632b87",
     "core/formula-ref/kernel.bend": "c643c60c0ae8db06bb563afb3ad4b2e28a0291c1a084edfcddd4c6e828b0deb8",
     "core/formula-ref/LAWS.bend": "1b468127ebc6c4e9a382f731e1d26f4dc4f0218fd5daaed74fd347099791b7b9",
@@ -14,8 +14,8 @@
     "core/spill-pivot/PROOF.bend": "615ba3c4b0ea817942d076390943769ae0a6e1a713c392164695a10b5e3f6022",
     "js/spill-pivot-kernel.generated.js": "459a6ce3f2e2af9b5073852aa3fc19604a5b7dd11e5588cc1505ca5ded4d6771",
     "core/workday/kernel.bend": "059a3ea1c737d2bf8292f824c9c17d7bdc8596cdd54be00fc24fbc4feb396244",
-    "core/workday/LAWS.bend": "61122db505bf33dd7371f55dd00c88547cea63de1abdc83dceaaa1773d36552e",
-    "core/workday/PROOF.bend": "10a4035322b26472f568897cfeea218620c145da0817f44f8683b540ea488a64",
+    "core/workday/LAWS.bend": "7260081061940d3d75d9604b8558d2315ae0f4b1efa192c67e50566c382295c4",
+    "core/workday/PROOF.bend": "d9669f457b169b91856f59366f68269b4767ee2d027830740462d0f2e78d4b7e",
     "js/workday-kernel.generated.js": "523561cd430068a2dc2be8ecf800471de7e479e24a2a8d7429ddc64572971314"
   }
 }
