@@ -3,9 +3,8 @@
  * Non-shipping mirror of pure decision cores in js/pivot.ts (grouping,
  * aggregation, and output collision policy for the pivot materializer).
  *
- * Global-script shipping sources cannot be extracted directly by lsc (no
- * exports); this exported module is the verification surface for Dafny +
- * Lean. The shipping runtime `SocialCalc.Pivot` exposes matching pure
+ * Verification facade for Dafny + Lean (see lemma/a1.ts on lsc extraction).
+ * The shipping runtime `SocialCalc.Pivot` exposes matching pure
  * helpers (`TypeRank`, `CompareGroupKey`, `AggregateContributesCount`,
  * `AggregateContributesCountA`, `AggregateContributesNumeric`,
  * `AggregateStatus`, `PlanPivotStatus`, `ClassifyPivotClaim`) that are

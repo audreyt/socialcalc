@@ -1,47 +1,47 @@
 {
-  "$description": "Machine-readable disposition of Stryker survivors reviewed as behaviorally equivalent in the three critical formula modules (js/formula-parse.ts, js/formula-operand.ts, js/formula-ref.ts). This documentation never excludes or suppresses mutants: every survivor remains counted in Stryker reports. It records ONLY proof-quality equivalence arguments for mutants explicitly listed in `entries`. It does NOT claim a survivor is 'covered' or 'killed' by a new test unless an actual fresh (or targeted incremental) Stryker rerun shows that exact mutant's status flip to Killed — a test file merely targeting a survivor is not evidence and is never enough to disposition it here. socialcalcconstants.ts is intentionally outside this critical registry and remains in the full 11-module matrix with no mutator exclusions.",
+  "$description": "Machine-readable disposition of Stryker survivors reviewed as behaviorally equivalent in the three critical formula modules (js/formula-parse.ts, js/formula-operand.ts, js/formula-ref.ts). This documentation never excludes or suppresses mutants: every survivor remains counted in Stryker reports. It records ONLY proof-quality equivalence arguments for mutants explicitly listed in `entries`. It does NOT claim a survivor is 'covered' or 'killed' by a new test unless an actual fresh (or targeted incremental) Stryker rerun shows that exact mutant's status flip to Killed — a test file merely targeting a survivor is not evidence and is never enough to disposition it here. socialcalcconstants.ts is intentionally outside this critical registry and remains in the full 13-module matrix with no mutator exclusions.",
   "$schema_note": "entries[].location uses Stryker's own 1-based line/column mutant location format. Stryker reassigns numeric mutant `id`s per run, so entries[].id is NOT stable across runs and must not be used to cross-reference a fresh mutation.json — match on (file, mutatorName, location, replacement) instead, which is stable for as long as the source line doesn't move. scripts/verify-mutation-disposition.mjs implements this exact matching and fails loudly on any Survived mutant in a fresh report that has no entry here.",
-  "reviewedAt": "2026-07-19",
+  "reviewedAt": "2026-12-24",
   "reviewedAgainst": {
-    "mutationJson": "reports/mutation/critical/mutation.json — MUTATE_SCOPE=critical Stryker run on branch compat/dynamic-reference-functions after adding js/formula-ref.ts's OffsetRectangle (INDIRECT/OFFSET support) and registering test/formula-dynamic-reference.test.ts in stryker-file.mjs's owned test sets.",
+    "mutationJson": "reports/mutation/critical/mutation.json — fresh MUTATE_SCOPE=critical Stryker run (95.93% combined score, >= 95 break threshold) on commit e5535da with js/formula-ref.ts hosting the proved Bend kernel (FormulaRefKernel) and NaN-extent OffsetRectangle regressions in test/formula-ref-mutation-survivors.test.ts.",
     "perFileReports": {
-      "note": "Per-file totals from the 2026-07-19 critical-scope run (files{} in reports/mutation/critical/mutation.json). formula-ref.ts's mutant total grew from 467 to 526 (+59: OffsetRectangle plus the pre-existing coordToCr row=152 line, unrelated to this change, now also carries a RuntimeError-status mutant from an unrelated Stryker sandbox crash — see errors:1 below); score moved from 97.22% to 96.76% reflecting the larger denominator with proportionally more survivors dispositioned, not a regression — killed count grew from 437 to 506.",
+      "note": "Per-file totals from the 2026-12-24 critical-scope run (files{} in reports/mutation/critical/mutation.json; combined 1550 mutants: 1476 Killed, 10 Timeout, 63 Survived, 0 NoCoverage, 1 RuntimeError => 95.93%). The standalone MUTATE_TARGET=js/formula-ref.ts run (reports/mutation/formula-ref/mutation.json) measured the exact same 514-mutant / 25-survivor / 95.14% profile (484 Killed, 5 Timeout, 25 Survived, 0 NoCoverage, 0 Errors).",
       "js/formula-parse.ts": {
         "report": "reports/mutation/critical/mutation.json (files['js/formula-parse.ts'])",
-        "total": 636,
-        "killed": 615,
+        "total": 686,
+        "killed": 659,
         "timeout": 7,
-        "survived": 14,
-        "score": "97.80%"
+        "survived": 19,
+        "errors": 1,
+        "score": "97.23%"
       },
       "js/formula-operand.ts": {
         "report": "reports/mutation/critical/mutation.json (files['js/formula-operand.ts'])",
-        "total": 337,
-        "killed": 318,
+        "total": 350,
+        "killed": 331,
         "timeout": 0,
         "survived": 19,
-        "score": "94.36%"
+        "score": "94.57%"
       },
       "js/formula-ref.ts": {
         "report": "reports/mutation/critical/mutation.json (files['js/formula-ref.ts'])",
-        "total": 526,
-        "killed": 506,
-        "timeout": 2,
-        "survived": 17,
-        "errors": 1,
-        "score": "96.76%"
+        "total": 514,
+        "killed": 486,
+        "timeout": 3,
+        "survived": 25,
+        "score": "95.14%"
       },
-      "combinedSurvivedForDispositionAudit": 50
+      "combinedSurvivedForDispositionAudit": 63
     },
-    "entriesInThisFile": 51,
-    "entriesStillSurvivedInFreshRun": 50,
-    "entriesNowKilledInFreshRun": 1,
-    "note": "2026-07-19: reviewed 13 pre-existing formula-ref.ts entries whose line numbers shifted (+10 for entries above OffsetRectangle's insertion point at L182-226, +46 for entries below it) after adding OffsetRectangle; every shifted entry's justification text was individually re-verified against the current source at its new location. Added 4 new entries (id=1138, 1141: OffsetRectangle's first bounds gate's col1>702/row1>65536 disjuncts are subsumed by the second bounds gate two lines later since col2>=col1 and row2>=row1 always hold; id=1145, 1161: the failure-path return object's zeroed fields are never read by any caller in scope — js/formula1.ts's OffsetFunction branches only on `.ok`). All 50 Survived mutants in the fresh critical report match an entries[] tuple — zero undispositioned, zero stale (scripts/verify-mutation-disposition.mjs OK)."
+    "entriesInThisFile": 59,
+    "entriesStillSurvivedInFreshRun": 57,
+    "entriesNowKilledInFreshRun": 2,
+    "note": "2026-12-24: Updated js/formula-ref.ts for the Bend kernel host (25 entries matching the exact 25 Survived mutants in js/formula-ref.ts and none for anything else in that file: 6 retained A1 invariants, 12 Bend-ABI constructor tags whose arms compile to else-branches or single-constructor reads in js/formula-ref-kernel.generated.js, 6 clampNat/makeEdit/makeShift zero/bound fixed points, and 1 tail-indexed rows array initializer; the two OffsetRectangle L216 bounds-gate mutants were killed by NaN-extent tests and removed). Kept all 34 HEAD entries for js/formula-parse.ts (15, moved +5/+10 lines: 13 Survived, 2 Killed) and js/formula-operand.ts (19, moved +17 lines: 19 Survived) verbatim with only their moved line numbers updated. Six pre-existing LET/LAMBDA survivors in js/formula-parse.ts (ResolveScopeIndex L517 id=1000, ShapesMatch L539 ids 1017/1018/1020, and IsValidRectShape L545 ids 1028/1029) remain open and undispositioned."
   },
   "undispositionedSurvivors": {
-    "note": "Recomputed 2026-07-19 after the OffsetRectangle addition. All 50 Survived mutants match an entries[] tuple — zero open formula-module gaps. socialcalcconstants.ts remains out of critical-registry scope (historical full-matrix figure, not recomputed here).",
+    "note": "Recomputed 2026-12-24 against reports/mutation/critical/mutation.json. js/formula-ref.ts (0) and js/formula-operand.ts (0) have zero undispositioned survivors. js/formula-parse.ts has 6 pre-existing LET/LAMBDA survivors (ResolveScopeIndex L517 id=1000, ShapesMatch L539 ids 1017/1018/1020, and IsValidRectShape L545 ids 1028/1029). socialcalcconstants.ts remains out of critical-registry scope (historical full-matrix figure, not recomputed here).",
     "js/formula-operand.ts": 0,
-    "js/formula-parse.ts": 0,
+    "js/formula-parse.ts": 6,
     "js/formula-ref.ts": 0,
     "js/socialcalcconstants.ts": 548
   },
@@ -51,11 +51,11 @@
       "mutatorName": "ConditionalExpression",
       "location": {
         "start": {
-          "line": 117,
+          "line": 122,
           "column": 18
         },
         "end": {
-          "line": 117,
+          "line": 122,
           "column": 45
         }
       },
@@ -68,11 +68,11 @@
       "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 121,
+          "line": 126,
           "column": 9
         },
         "end": {
-          "line": 121,
+          "line": 126,
           "column": 37
         }
       },
@@ -85,11 +85,11 @@
       "mutatorName": "BlockStatement",
       "location": {
         "start": {
-          "line": 248,
+          "line": 253,
           "column": 16
         },
         "end": {
-          "line": 251,
+          "line": 256,
           "column": 10
         }
       },
@@ -102,11 +102,11 @@
       "mutatorName": "BlockStatement",
       "location": {
         "start": {
-          "line": 340,
+          "line": 350,
           "column": 42
         },
         "end": {
-          "line": 343,
+          "line": 353,
           "column": 6
         }
       },
@@ -119,11 +119,11 @@
       "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 384,
+          "line": 394,
           "column": 13
         },
         "end": {
-          "line": 384,
+          "line": 394,
           "column": 29
         }
       },
@@ -136,11 +136,11 @@
       "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 385,
+          "line": 395,
           "column": 13
         },
         "end": {
-          "line": 385,
+          "line": 395,
           "column": 28
         }
       },
@@ -153,11 +153,11 @@
       "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 387,
+          "line": 397,
           "column": 15
         },
         "end": {
-          "line": 387,
+          "line": 397,
           "column": 35
         }
       },
@@ -170,11 +170,11 @@
       "mutatorName": "ConditionalExpression",
       "location": {
         "start": {
-          "line": 393,
+          "line": 403,
           "column": 16
         },
         "end": {
-          "line": 393,
+          "line": 403,
           "column": 40
         }
       },
@@ -187,11 +187,11 @@
       "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 433,
+          "line": 443,
           "column": 9
         },
         "end": {
-          "line": 433,
+          "line": 443,
           "column": 17
         }
       },
@@ -204,11 +204,11 @@
       "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 442,
+          "line": 452,
           "column": 9
         },
         "end": {
-          "line": 442,
+          "line": 452,
           "column": 17
         }
       },
@@ -221,11 +221,11 @@
       "mutatorName": "BlockStatement",
       "location": {
         "start": {
-          "line": 184,
+          "line": 201,
           "column": 12
         },
         "end": {
-          "line": 186,
+          "line": 203,
           "column": 6
         }
       },
@@ -238,11 +238,11 @@
       "mutatorName": "ObjectLiteral",
       "location": {
         "start": {
-          "line": 222,
+          "line": 239,
           "column": 47
         },
         "end": {
-          "line": 222,
+          "line": 239,
           "column": 70
         }
       },
@@ -255,11 +255,11 @@
       "mutatorName": "ObjectLiteral",
       "location": {
         "start": {
-          "line": 257,
+          "line": 274,
           "column": 47
         },
         "end": {
-          "line": 257,
+          "line": 274,
           "column": 70
         }
       },
@@ -272,11 +272,11 @@
       "mutatorName": "ObjectLiteral",
       "location": {
         "start": {
-          "line": 258,
+          "line": 275,
           "column": 47
         },
         "end": {
-          "line": 258,
+          "line": 275,
           "column": 70
         }
       },
@@ -289,11 +289,11 @@
       "mutatorName": "ObjectLiteral",
       "location": {
         "start": {
-          "line": 323,
+          "line": 340,
           "column": 47
         },
         "end": {
-          "line": 323,
+          "line": 340,
           "column": 70
         }
       },
@@ -306,11 +306,11 @@
       "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 344,
+          "line": 361,
           "column": 9
         },
         "end": {
-          "line": 344,
+          "line": 361,
           "column": 17
         }
       },
@@ -323,11 +323,11 @@
       "mutatorName": "ObjectLiteral",
       "location": {
         "start": {
-          "line": 381,
+          "line": 398,
           "column": 47
         },
         "end": {
-          "line": 381,
+          "line": 398,
           "column": 70
         }
       },
@@ -336,185 +336,15 @@
       "file": "js/formula-operand.ts"
     },
     {
-      "id": 976,
-      "mutatorName": "EqualityOperator",
-      "location": {
-        "start": {
-          "line": 76,
-          "column": 7
-        },
-        "end": {
-          "line": 76,
-          "column": 14
-        }
-      },
-      "replacement": "c >= 702",
-      "justification": "rcColname's clamp `if (c > 702) c = 702` and the mutant `if (c >= 702) c = 702` produce an identical resulting `c` for every input: for c<702 neither fires (same c); for c>702 both fire and clamp to 702 (same c); at exactly c=702 the original doesn't fire (c stays 702) while the mutant fires but assigns c=702 to a variable already equal to 702 — a no-op. The clamp target equals the comparison threshold, so strict vs non-strict inequality is unobservable for all inputs.",
-      "file": "js/formula-ref.ts"
-    },
-    {
-      "id": 980,
-      "mutatorName": "EqualityOperator",
-      "location": {
-        "start": {
-          "line": 77,
-          "column": 7
-        },
-        "end": {
-          "line": 77,
-          "column": 12
-        }
-      },
-      "replacement": "c <= 1",
-      "justification": "Same clamp fixed-point argument as id=976, mirrored at the lower bound: `if (c < 1) c = 1` vs `if (c <= 1) c = 1` are identical for all c because clamping c=1 to 1 is a no-op.",
-      "file": "js/formula-ref.ts"
-    },
-    {
-      "id": 1022,
-      "mutatorName": "EqualityOperator",
-      "location": {
-        "start": {
-          "line": 119,
-          "column": 7
-        },
-        "end": {
-          "line": 119,
-          "column": 12
-        }
-      },
-      "replacement": "c <= 1",
-      "justification": "crToCoord's column lower-bound clamp; identical fixed-point argument as id=980 (clamp target 1 equals threshold 1).",
-      "file": "js/formula-ref.ts"
-    },
-    {
-      "id": 1026,
-      "mutatorName": "EqualityOperator",
-      "location": {
-        "start": {
-          "line": 120,
-          "column": 7
-        },
-        "end": {
-          "line": 120,
-          "column": 14
-        }
-      },
-      "replacement": "c >= 702",
-      "justification": "crToCoord's column upper-bound clamp; identical fixed-point argument as id=976 (clamp target 702 equals threshold 702).",
-      "file": "js/formula-ref.ts"
-    },
-    {
-      "id": 1030,
-      "mutatorName": "EqualityOperator",
-      "location": {
-        "start": {
-          "line": 121,
-          "column": 7
-        },
-        "end": {
-          "line": 121,
-          "column": 12
-        }
-      },
-      "replacement": "r <= 1",
-      "justification": "crToCoord's row lower-bound clamp; identical fixed-point argument as id=980, applied to r instead of c.",
-      "file": "js/formula-ref.ts"
-    },
-    {
-      "id": 1049,
-      "mutatorName": "EqualityOperator",
-      "location": {
-        "start": {
-          "line": 146,
-          "column": 19
-        },
-        "end": {
-          "line": 146,
-          "column": 32
-        }
-      },
-      "replacement": "i <= cr.length",
-      "justification": "The mutated loop runs one extra iteration at i===cr.length. String.charCodeAt(len) is spec-guaranteed to return NaN for any string. Every comparison in the loop body (ch===36, ch<=57, ch>=97, ch>=65) is false for NaN by IEEE-754 semantics, so none of the four branches execute and neither `c` nor `r` changes. The extra iteration is a provable no-op for every possible input string, including the empty string.",
-      "file": "js/formula-ref.ts"
-    },
-    {
-      "id": 1297,
-      "mutatorName": "ConditionalExpression",
-      "location": {
-        "start": {
-          "line": 388,
-          "column": 10
-        },
-        "end": {
-          "line": 388,
-          "column": 23
-        }
-      },
-      "replacement": "true",
-      "justification": "AdjustFormulaCoords deleted-band check `(coloffset<0 && cr.col>=col && cr.col<col-coloffset)`. Forcing the first conjunct to `true` reduces it to `cr.col>=col && cr.col<col-coloffset`. When coloffset>=0, col-coloffset<=col, so the interval [col, col-coloffset) is always empty (upper bound never exceeds the lower bound) — the reduced expression is provably false for every cr.col, matching the original (which is also false whenever coloffset>=0 via its own first conjunct). When coloffset<0, the original's first conjunct is already true, so both expressions reduce identically. The two are behaviorally identical for all (coloffset, col, cr.col).",
-      "file": "js/formula-ref.ts"
-    },
-    {
-      "id": 1298,
-      "mutatorName": "EqualityOperator",
-      "location": {
-        "start": {
-          "line": 388,
-          "column": 10
-        },
-        "end": {
-          "line": 388,
-          "column": 23
-        }
-      },
-      "replacement": "coloffset <= 0",
-      "justification": "Same range-emptiness argument as id=1297, extended to the coloffset===0 boundary: at coloffset=0, col-coloffset=col, so the interval [col,col) is empty regardless of the conjunct's truth value. The threshold shift from < to <= is therefore unobservable for every input.",
-      "file": "js/formula-ref.ts"
-    },
-    {
-      "id": 1311,
-      "mutatorName": "ConditionalExpression",
-      "location": {
-        "start": {
-          "line": 389,
-          "column": 10
-        },
-        "end": {
-          "line": 389,
-          "column": 23
-        }
-      },
-      "replacement": "true",
-      "justification": "Row-clause mirror of id=1297: `(rowoffset<0 && cr.row>=row && cr.row<row-rowoffset)` — identical range-emptiness argument applied to row/rowoffset instead of col/coloffset.",
-      "file": "js/formula-ref.ts"
-    },
-    {
-      "id": 1312,
-      "mutatorName": "EqualityOperator",
-      "location": {
-        "start": {
-          "line": 389,
-          "column": 10
-        },
-        "end": {
-          "line": 389,
-          "column": 23
-        }
-      },
-      "replacement": "rowoffset <= 0",
-      "justification": "Row-clause mirror of id=1298: identical boundary-emptiness argument at rowoffset===0.",
-      "file": "js/formula-ref.ts"
-    },
-    {
       "id": 475,
       "mutatorName": "ConditionalExpression",
       "location": {
         "start": {
-          "line": 121,
+          "line": 126,
           "column": 9
         },
         "end": {
-          "line": 121,
+          "line": 126,
           "column": 37
         }
       },
@@ -526,13 +356,13 @@
       "id": 130,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 22,
-          "line": 185
-        },
         "start": {
-          "column": 19,
-          "line": 185
+          "line": 202,
+          "column": 19
+        },
+        "end": {
+          "line": 202,
+          "column": 22
         }
       },
       "replacement": "\"\"",
@@ -543,13 +373,13 @@
       "id": 146,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 57,
-          "line": 222
-        },
         "start": {
-          "column": 55,
-          "line": 222
+          "line": 239,
+          "column": 55
+        },
+        "end": {
+          "line": 239,
+          "column": 57
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -560,13 +390,13 @@
       "id": 147,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 68,
-          "line": 222
-        },
         "start": {
-          "column": 66,
-          "line": 222
+          "line": 239,
+          "column": 66
+        },
+        "end": {
+          "line": 239,
+          "column": 68
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -577,13 +407,13 @@
       "id": 169,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 57,
-          "line": 257
-        },
         "start": {
-          "column": 55,
-          "line": 257
+          "line": 274,
+          "column": 55
+        },
+        "end": {
+          "line": 274,
+          "column": 57
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -594,13 +424,13 @@
       "id": 170,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 68,
-          "line": 257
-        },
         "start": {
-          "column": 66,
-          "line": 257
+          "line": 274,
+          "column": 66
+        },
+        "end": {
+          "line": 274,
+          "column": 68
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -611,13 +441,13 @@
       "id": 172,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 57,
-          "line": 258
-        },
         "start": {
-          "column": 55,
-          "line": 258
+          "line": 275,
+          "column": 55
+        },
+        "end": {
+          "line": 275,
+          "column": 57
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -628,13 +458,13 @@
       "id": 173,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 68,
-          "line": 258
-        },
         "start": {
-          "column": 66,
-          "line": 258
+          "line": 275,
+          "column": 66
+        },
+        "end": {
+          "line": 275,
+          "column": 68
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -645,13 +475,13 @@
       "id": 236,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 57,
-          "line": 323
-        },
         "start": {
-          "column": 55,
-          "line": 323
+          "line": 340,
+          "column": 55
+        },
+        "end": {
+          "line": 340,
+          "column": 57
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -662,13 +492,13 @@
       "id": 237,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 68,
-          "line": 323
-        },
         "start": {
-          "column": 66,
-          "line": 323
+          "line": 340,
+          "column": 66
+        },
+        "end": {
+          "line": 340,
+          "column": 68
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -679,13 +509,13 @@
       "id": 290,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 57,
-          "line": 381
-        },
         "start": {
-          "column": 55,
-          "line": 381
+          "line": 398,
+          "column": 55
+        },
+        "end": {
+          "line": 398,
+          "column": 57
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -696,13 +526,13 @@
       "id": 291,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 68,
-          "line": 381
-        },
         "start": {
-          "column": 66,
-          "line": 381
+          "line": 398,
+          "column": 66
+        },
+        "end": {
+          "line": 398,
+          "column": 68
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -713,13 +543,13 @@
       "id": 327,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 24,
-          "line": 412
-        },
         "start": {
-          "column": 22,
-          "line": 412
+          "line": 429,
+          "column": 22
+        },
+        "end": {
+          "line": 429,
+          "column": 24
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -730,13 +560,13 @@
       "id": 350,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 15,
-          "line": 57
-        },
         "start": {
-          "column": 13,
-          "line": 57
+          "line": 62,
+          "column": 13
+        },
+        "end": {
+          "line": 62,
+          "column": 15
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -747,13 +577,13 @@
       "id": 352,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 20,
-          "line": 60
-        },
         "start": {
-          "column": 18,
-          "line": 60
+          "line": 65,
+          "column": 18
+        },
+        "end": {
+          "line": 65,
+          "column": 20
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -764,13 +594,13 @@
       "id": 365,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 14,
-          "line": 67
-        },
         "start": {
-          "column": 12,
-          "line": 67
+          "line": 72,
+          "column": 12
+        },
+        "end": {
+          "line": 72,
+          "column": 14
         }
       },
       "replacement": "\"Stryker was here!\"",
@@ -781,13 +611,13 @@
       "id": 660,
       "mutatorName": "StringLiteral",
       "location": {
-        "end": {
-          "column": 34,
-          "line": 250
-        },
         "start": {
-          "column": 29,
-          "line": 250
+          "line": 255,
+          "column": 29
+        },
+        "end": {
+          "line": 255,
+          "column": 34
         }
       },
       "replacement": "\"\"",
@@ -795,122 +625,428 @@
       "file": "js/formula-parse.ts"
     },
     {
-      "id": 1364,
-      "mutatorName": "LogicalOperator",
+      "id": 1039,
+      "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 416,
-          "column": 11
+          "line": 87,
+          "column": 7
         },
         "end": {
-          "line": 416,
-          "column": 35
+          "line": 87,
+          "column": 14
         }
       },
-      "replacement": "cr.row < 1 && cr.col < 1",
-      "justification": "AdjustFormulaCoords zeros cr.col and cr.row TOGETHER (both set to 0 in one unconditional block at L392-395) whenever the coord falls in a deletion band. The subsequent col/row offset applications (L397-404) only execute when !sheetref and can never drive a non-deleted coord below 1 (col>=1 from coordToCr, offset>=0 for insertions; deletions already zeroed both). Sheet-qualified refs skip both blocks entirely, leaving cr.col/cr.row as coordToCr output which is always >=1 for any token the lexer tags coord. Therefore cr.row<1 and cr.col<1 are always in lockstep: both true (deletion zeroed both) or both false (not deleted). Replacing || with && at L370 is equivalent because whenever one disjunct is true, the other is also true — the disjunction truth value is unchanged by this operator mutation.",
+      "replacement": "c >= 702",
+      "justification": "rcColname's upper clamp at L87 (`if (c > 702) c = 702`) vs `if (c >= 702) c = 702` produces the identical `c` for every input because clamping c=702 to 702 is a no-op fixed point.",
       "file": "js/formula-ref.ts"
     },
     {
-      "id": 1365,
-      "mutatorName": "ConditionalExpression",
+      "id": 1043,
+      "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 416,
-          "column": 11
+          "line": 88,
+          "column": 7
         },
         "end": {
-          "line": 416,
-          "column": 21
+          "line": 88,
+          "column": 12
         }
       },
-      "replacement": "false",
-      "justification": "Forcing cr.row<1 to false at L416 is equivalent: cr.row<1 is true only after the deletion-band zeroing block (L392-395), which also sets cr.col=0 (cr.col<1=true). The surviving disjunct cr.col<1 remains true in every reachable case where cr.row<1 was true — and the third disjunct cr.col>702 handles column overflow independently — so the shortened disjunction (false || cr.col<1 || cr.col>702) is always equal to the original (cr.row<1 || cr.col<1 || cr.col>702). See id=1364 for the lockstep proof.",
+      "replacement": "c <= 1",
+      "justification": "rcColname's lower clamp at L88 (`if (c < 1) c = 1`) vs `if (c <= 1) c = 1` produces the identical `c` for every input because clamping c=1 to 1 is a no-op fixed point.",
       "file": "js/formula-ref.ts"
     },
     {
-      "id": 1368,
-      "mutatorName": "ConditionalExpression",
+      "id": 1085,
+      "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 416,
-          "column": 25
+          "line": 128,
+          "column": 7
         },
         "end": {
-          "line": 416,
-          "column": 35
+          "line": 128,
+          "column": 12
         }
       },
-      "replacement": "false",
-      "justification": "Forcing cr.col<1 to false at L416 is equivalent: cr.col<1 is true only after the deletion-band zeroing block (L392-395), which also sets cr.row=0 (cr.row<1=true). The surviving disjunct cr.row<1 remains true in every reachable case where cr.col<1 was true, so (cr.row<1 || false || cr.col>702) equals the original. See id=1364 for the lockstep proof.",
+      "replacement": "c <= 1",
+      "justification": "crToCoord's column lower-bound clamp at L128 (`if (c < 1) c = 1`) vs `c <= 1`: clamp target 1 equals comparison threshold 1 (no-op fixed point).",
       "file": "js/formula-ref.ts"
     },
     {
-      "id": 1138,
-      "mutatorName": "ConditionalExpression",
+      "id": 1089,
+      "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 217,
-          "column": 49
+          "line": 129,
+          "column": 7
         },
         "end": {
-          "line": 217,
-          "column": 59
+          "line": 129,
+          "column": 14
         }
       },
-      "replacement": "false",
-      "justification": "OffsetRectangle's first bounds gate is `h<1 || w<1 || col1<1 || row1<1 || col1>702 || row1>65536` (L217). Forcing the col1>702 disjunct to false is unobservable: whenever col1>702, the second bounds gate at L222 (`col2>702 || row2>65536`) also fires, because col2=col1+w-1 >= col1 (w>=1 is already enforced by the w<1 disjunct earlier in the same expression) so col2>702 whenever col1>702. Every case the mutated disjunct would have caught is independently caught two lines later with the same #REF! result, so the mutant is behaviorally equivalent.",
+      "replacement": "c >= 702",
+      "justification": "crToCoord's column upper-bound clamp at L129 (`if (c > 702) c = 702`) vs `c >= 702`: clamp target 702 equals comparison threshold 702 (no-op fixed point).",
       "file": "js/formula-ref.ts"
     },
     {
-      "id": 1141,
-      "mutatorName": "ConditionalExpression",
+      "id": 1093,
+      "mutatorName": "EqualityOperator",
       "location": {
         "start": {
-          "line": 217,
-          "column": 63
+          "line": 130,
+          "column": 7
         },
         "end": {
-          "line": 217,
-          "column": 75
+          "line": 130,
+          "column": 12
         }
       },
-      "replacement": "false",
-      "justification": "Row-clause mirror of the col1>702 equivalence above (same L217 gate, L222 second-stage catch): forcing row1>65536 to false is unobservable because row2=row1+h-1 >= row1 (h>=1 already enforced earlier in the same expression), so row2>65536 whenever row1>65536, and L222's row2>65536 disjunct independently returns the same {ok:false,...} result.",
+      "replacement": "r <= 1",
+      "justification": "crToCoord's row lower-bound clamp at L130 (`if (r < 1) r = 1`) vs `r <= 1`: clamp target 1 equals comparison threshold 1 (no-op fixed point).",
       "file": "js/formula-ref.ts"
     },
     {
-      "id": 1145,
+      "id": 1112,
+      "mutatorName": "EqualityOperator",
+      "location": {
+        "start": {
+          "line": 152,
+          "column": 19
+        },
+        "end": {
+          "line": 152,
+          "column": 32
+        }
+      },
+      "replacement": "i <= cr.length",
+      "justification": "At L152 in coordToCr, running one extra iteration at i === cr.length evaluates cr.charCodeAt(cr.length), which is spec-guaranteed to return NaN. Every comparison in the loop body (ch===36, ch<=57, ch>=97, ch>=65) is false for NaN under IEEE-754, so neither c nor r changes; the extra iteration is a provable no-op for every string.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1243,
       "mutatorName": "ObjectLiteral",
       "location": {
         "start": {
-          "line": 218,
-          "column": 12
+          "line": 255,
+          "column": 46
         },
         "end": {
-          "line": 218,
-          "column": 61
+          "line": 255,
+          "column": 60
         }
       },
       "replacement": "{}",
-      "justification": "OffsetRectangle's failure-path return value's fields (col1:0, row1:0, col2:0, row2:0) are never read by any caller: js/formula1.ts's OffsetFunction checks only `if (!rect.ok) { ...#REF!...; return; }` before ever touching rect.col1/row1/col2/row2, and the lemma/a1.ts facade oracle test (test/lemma-a1-facade.test.ts, out of formula-ref.ts's Stryker scope per this file's own header comment) is the only caller that inspects the failure-path fields via toEqual. Replacing `{ ok: false, col1: 0, row1: 0, col2: 0, row2: 0 }` with `{}` still satisfies `!rect.ok` (undefined is falsy in JS), so no OFFSET()-formula-driven test in formula-ref.ts's owned scope can observe the difference.",
+      "justification": "TOK_COLON at L255 (`{ $: \"Colon\" }`) is passed into FormulaRefKernel (js/formula-ref-kernel.generated.js) and echoed back to printKernelResult. Neither the compiled kernel nor printKernelResult ever compares `tok.$` against \"Colon\": `$next_q` checks only `\"Bang\"` and `\"Sign\"` (falling through to `else` to preserve `q`), `$adjust_tok`/`$offset_tok`/`$replace_step` check only `\"Cell\"`, and `printKernelResult` checks only `\"Some\"`, `\"Cell\"`, and `\"Dead\"`. `{}` has `tok.$ === undefined`, which takes the exact same fallback branches everywhere.",
       "file": "js/formula-ref.ts"
     },
     {
-      "id": 1161,
+      "id": 1244,
+      "mutatorName": "StringLiteral",
+      "location": {
+        "start": {
+          "line": 255,
+          "column": 51
+        },
+        "end": {
+          "line": 255,
+          "column": 58
+        }
+      },
+      "replacement": "\"\"",
+      "justification": "Same proof as id=1243 (L255): no branch in js/formula-ref-kernel.generated.js or printKernelResult checks `tok.$ === \"Colon\"`, and `\"\"` equals none of `\"Bang\"`, `\"Sign\"`, `\"Cell\"`, `\"Dead\"`, or `\"Some\"`, so `{ $: \"\" }` follows the exact same control-flow path as `{ $: \"Colon\" }`.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1247,
       "mutatorName": "ObjectLiteral",
       "location": {
         "start": {
-          "line": 223,
-          "column": 12
+          "line": 257,
+          "column": 46
         },
         "end": {
-          "line": 223,
-          "column": 61
+          "line": 257,
+          "column": 60
         }
       },
       "replacement": "{}",
-      "justification": "Same argument as id=1145 (L218), applied to OffsetRectangle's second failure-path return (L222-224, the col2/row2 overflow gate): only `rect.ok` is read by any in-scope caller before returning #REF!, so emptying the failure object's fields is unobservable from any OFFSET()-formula test.",
+      "justification": "TOK_OTHER at L257 (`{ $: \"Other\" }`): identical proof to id=1243. Neither js/formula-ref-kernel.generated.js nor printKernelResult ever compares `tok.$` against \"Other\"; `{}` (`tok.$ === undefined`) hits the exact same `else` fallback in `$next_q`, `$adjust_tok`, `$offset_tok`, `$replace_step`, and `printKernelResult`.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1248,
+      "mutatorName": "StringLiteral",
+      "location": {
+        "start": {
+          "line": 257,
+          "column": 51
+        },
+        "end": {
+          "line": 257,
+          "column": 58
+        }
+      },
+      "replacement": "\"\"",
+      "justification": "Same proof as id=1247 (L257): `{ $: \"\" }` matches none of `\"Bang\"`, `\"Sign\"`, `\"Cell\"`, `\"Dead\"`, or `\"Some\"`, taking the exact same `else` fallback as `{ $: \"Other\" }` throughout the kernel and host.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1261,
+      "mutatorName": "EqualityOperator",
+      "location": {
+        "start": {
+          "line": 263,
+          "column": 9
+        },
+        "end": {
+          "line": 263,
+          "column": 14
+        }
+      },
+      "replacement": "n >= 0",
+      "justification": "clampNat L263 `if (!(n > 0)) return 0;` vs `if (!(n >= 0)) return 0;` disagrees only at `n === 0` or `n === -0`. For `n === 0`, the mutant falls through `0 > ROW_LIMIT` (false) to `Math.trunc(0) === 0` (identical). For `n === -0`, `Math.trunc(-0)` is `-0`, which is indistinguishable from `+0` in every downstream comparison (`<`, `===`, `cmp_new`), arithmetic (`-0 + n === n` for any `n >= 1`, and `col === 0` is rejected by `in_grid`), and stringification (`String(-0) === \"0\"`).",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1265,
+      "mutatorName": "EqualityOperator",
+      "location": {
+        "start": {
+          "line": 264,
+          "column": 7
+        },
+        "end": {
+          "line": 264,
+          "column": 20
+        }
+      },
+      "replacement": "n >= ROW_LIMIT",
+      "justification": "clampNat upper clamp at L264 (`if (n > ROW_LIMIT) return ROW_LIMIT`) vs `n >= ROW_LIMIT`: ROW_LIMIT (140737488355327) is an exact integer, so at `n === ROW_LIMIT` the original falls through to `Math.trunc(ROW_LIMIT) === ROW_LIMIT`, identical to returning ROW_LIMIT immediately (clamp fixed point).",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1270,
+      "mutatorName": "EqualityOperator",
+      "location": {
+        "start": {
+          "line": 269,
+          "column": 7
+        },
+        "end": {
+          "line": 269,
+          "column": 17
+        }
+      },
+      "replacement": "offset >= 0",
+      "justification": "makeEdit L269 `if (offset > 0)` vs `offset >= 0` disagrees only when `offset === 0` (including `-0`). Original returns `Same{}` (`$edit_axis` returns `Some{n}`); mutant returns `Insert{at: clampNat(at), by: 0}`, for which `$insert_axis(n, at, 0)` returns `n` when `n < at` and `nat_chk(0 + n) = n` otherwise (always `Some{n}` since every cell coord is <= ROW_LIMIT < 2^48-1). Identical for all inputs.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1274,
+      "mutatorName": "ConditionalExpression",
+      "location": {
+        "start": {
+          "line": 270,
+          "column": 7
+        },
+        "end": {
+          "line": 270,
+          "column": 17
+        }
+      },
+      "replacement": "true",
+      "justification": "makeEdit L270 `if (offset < 0)` is reached only when `!(offset > 0)` (so `offset <= 0` or `NaN`). For `offset < 0` both return `Remove`. For `offset === 0` or `NaN`, original returns `Same{}` (`Some{n}`), while the mutant returns `Remove{at: clampNat(at), by: clampNat(-offset) = 0}`; in `$remove_axis(n, at, 0)`, if `n < at` it returns `Some{n}`, and otherwise `x = nat_chk(0 + at) = at`, so `n < x` is false and it returns `Some{n - 0} = Some{n}`. Identical to `Same{}` for all inputs.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1276,
+      "mutatorName": "EqualityOperator",
+      "location": {
+        "start": {
+          "line": 270,
+          "column": 7
+        },
+        "end": {
+          "line": 270,
+          "column": 17
+        }
+      },
+      "replacement": "offset <= 0",
+      "justification": "Special case of id=1274 at L270: differs only when `offset === 0` (including `-0`), where `Remove{at: clampNat(at), by: 0}` produces `Some{n}` in `$remove_axis`, identical to `Same{}`.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1279,
+      "mutatorName": "StringLiteral",
+      "location": {
+        "start": {
+          "line": 270,
+          "column": 31
+        },
+        "end": {
+          "line": 270,
+          "column": 39
+        }
+      },
+      "replacement": "\"\"",
+      "justification": "Bend compiles the 3-constructor `Edit` match in `$edit_axis` (js/formula-ref-kernel.generated.js L249-258) as `if (_e_0.$ === \"Same\") ... else if (_e_0.$ === \"Insert\") ... else { /* Remove */ }`. Replacing `\"Remove\"` with `\"\"` at L270 still enters the exact `else` (`Remove`) branch because `\"\"` is neither `\"Same\"` nor `\"Insert\"`.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1284,
+      "mutatorName": "EqualityOperator",
+      "location": {
+        "start": {
+          "line": 275,
+          "column": 7
+        },
+        "end": {
+          "line": 275,
+          "column": 17
+        }
+      },
+      "replacement": "offset <= 0",
+      "justification": "makeShift L275 `if (offset < 0)` vs `offset <= 0` disagrees only when `offset === 0` (including `-0`). Original returns `Up{by: 0}` (`nat_chk(0 + n) = n`); mutant returns `Down{by: 0}` (`n < 0 ? 0 : n - 0 = n`). Identical for every Nat `n >= 0`.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1287,
+      "mutatorName": "StringLiteral",
+      "location": {
+        "start": {
+          "line": 275,
+          "column": 31
+        },
+        "end": {
+          "line": 275,
+          "column": 37
+        }
+      },
+      "replacement": "\"\"",
+      "justification": "Bend compiles the 2-constructor `Shift` match in `$shift_nat` (js/formula-ref-kernel.generated.js L333-340) as `if (_s_0.$ === \"Up\") ... else { /* Down */ }`. Replacing `\"Down\"` with `\"\"` at L275 still enters the exact `else` (`Down`) branch because `\"\" !== \"Up\"`.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1292,
+      "mutatorName": "ArrayDeclaration",
+      "location": {
+        "start": {
+          "line": 285,
+          "column": 26
+        },
+        "end": {
+          "line": 285,
+          "column": 28
+        }
+      },
+      "replacement": "[\"Stryker was here\"]",
+      "justification": "toKernelList L285 initializes `rows` as a tail-indexed stack: for `k` coord tokens in `parseinfo`, L308 pushes `2*k` numbers onto the end of `rows` (indices `rows.length - 2*k .. rows.length - 1`). printKernelResult L352 starts `rIdx = rows.length` and decrements `rIdx -= 2` once per coord token (`k` times total), so every read `rows[rIdx]` and `rows[rIdx + 1]` accesses only the `2*k` pushed elements relative to `rows.length`. Pre-populating index 0 with `\"Stryker was here\"` shifts `rows.length` and all pushed indices by +1 together; index 0 is never read for any formula.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1313,
+      "mutatorName": "StringLiteral",
+      "location": {
+        "start": {
+          "line": 305,
+          "column": 41
+        },
+        "end": {
+          "line": 305,
+          "column": 47
+        }
+      },
+      "replacement": "\"\"",
+      "justification": "`Spot` is a single-constructor data type. In `$replace_cell` (js/formula-ref-kernel.generated.js L416-418), Bend reads `_t_0[\"col\"]` and `_t_0[\"row\"]` directly without ever inspecting `_t_0.$`. Replacing `\"Spot\"` with `\"\"` at L305 is completely unobservable.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1342,
+      "mutatorName": "StringLiteral",
+      "location": {
+        "start": {
+          "line": 323,
+          "column": 22
+        },
+        "end": {
+          "line": 323,
+          "column": 27
+        }
+      },
+      "replacement": "\"\"",
+      "justification": "Bend compiles the 2-constructor `List` match in `$replace_go` (js/formula-ref-kernel.generated.js L444-454) as `if (_rs_0.$ === \"Nil\") ... else { /* Con */ }`. Replacing `\"Con\"` with `\"\"` on input `refList` nodes at L323 still enters the exact `else` (`Con`) branch (`\"\" !== \"Nil\"`); output `Con` nodes printed by `printKernelResult` are constructed inside the kernel itself.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1344,
+      "mutatorName": "StringLiteral",
+      "location": {
+        "start": {
+          "line": 323,
+          "column": 40
+        },
+        "end": {
+          "line": 323,
+          "column": 45
+        }
+      },
+      "replacement": "\"\"",
+      "justification": "`Ref` is a single-constructor data type. In `$replace_go` (js/formula-ref-kernel.generated.js L447-449), Bend reads `_t_0[\"tok\"]` and `_t_0[\"to\"]` directly without ever inspecting `_t_0.$`. Replacing `\"Ref\"` with `\"\"` at L323 is completely unobservable.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1347,
+      "mutatorName": "StringLiteral",
+      "location": {
+        "start": {
+          "line": 325,
+          "column": 22
+        },
+        "end": {
+          "line": 325,
+          "column": 27
+        }
+      },
+      "replacement": "\"\"",
+      "justification": "Bend compiles the 2-constructor `List` match in `$adjust_go` (L304) and `$offset_go` (L392) of js/formula-ref-kernel.generated.js as `if (_ts_0.$ === \"Nil\") ... else { /* Con */ }`. Replacing `\"Con\"` with `\"\"` on input `tokList` nodes at L325 still enters the exact `else` (`Con`) branch; output `Con` nodes checked by `printKernelResult` are constructed inside the kernel.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1432,
+      "mutatorName": "StringLiteral",
+      "location": {
+        "start": {
+          "line": 397,
+          "column": 10
+        },
+        "end": {
+          "line": 397,
+          "column": 16
+        }
+      },
+      "replacement": "\"\"",
+      "justification": "Bend compiles the 2-constructor `Maybe<Band>` match in `$offset_active` (js/formula-ref-kernel.generated.js L351-360) as `if (_band_0.$ === \"None\") return true; else { /* Some */ }`. Replacing `\"Some\"` with `\"\"` at L397 still enters the exact `else` (`Some`) branch because `\"\" !== \"None\"`.",
+      "file": "js/formula-ref.ts"
+    },
+    {
+      "id": 1434,
+      "mutatorName": "StringLiteral",
+      "location": {
+        "start": {
+          "line": 399,
+          "column": 12
+        },
+        "end": {
+          "line": 399,
+          "column": 18
+        }
+      },
+      "replacement": "\"\"",
+      "justification": "`Band` is a single-constructor data type. In `$in_band` (js/formula-ref-kernel.generated.js L324-328), Bend reads `left`/`right`/`top`/`bottom` directly without ever inspecting `_b_0.$`. Replacing `\"Band\"` with `\"\"` at L399 is completely unobservable.",
       "file": "js/formula-ref.ts"
     }
   ]

@@ -3376,6 +3376,22 @@ TableEditorSC.ReplaceCell = function (editor: any, cell: any, row: any, col: any
     for (a in newelement.style) {
       if (newelement.style[a] != "cssText") cell.element.style[a] = newelement.style[a];
     }
+    // The fast pseudo-element render above intentionally omits ARIA attributes.
+    // Synchronize the retained live cell from the same model fields RenderCell
+    // uses so incremental updates cannot leave accessibility state stale.
+    var coord = TableEditorSC.crToCoord(col, row);
+    var sheetcell = editor.context.sheetobj.cells[coord];
+    var datavalue = sheetcell ? sheetcell.datavalue : null;
+    cell.element.setAttribute("aria-readonly", sheetcell && sheetcell.readonly ? "true" : "false");
+    if (sheetcell && sheetcell.errors) {
+      cell.element.setAttribute("aria-invalid", "true");
+    } else {
+      cell.element.removeAttribute("aria-invalid");
+    }
+    cell.element.setAttribute(
+      "aria-label",
+      coord + (datavalue != null && datavalue !== "" ? ": " + datavalue : ""),
+    );
   }
 };
 

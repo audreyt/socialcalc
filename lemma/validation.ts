@@ -30,8 +30,10 @@
  *   3. else mode selects the failure outcome: "warn" or "reject".
  *
  * Vite+ tests exercise every rule kind, every comparison op, precedence, and
- * boundary cases directly against evaluateValidation (unit-level; no live
- * SocialCalc formula evaluator is wrapped here, unlike eval-ops.ts).
+ * boundary cases directly against evaluateValidation, and cross-check the four
+ * pure helpers (isBlank, compareOk, computeOutcome, listContainsCI) against
+ * shipping SocialCalc.DataValidation (IsBlank, CompareOk, ComputeOutcome,
+ * ListContainsCI) in test/lemma-validation-facade.test.ts.
  */
 
 // --- Rule kind tags ----------------------------------------------------------

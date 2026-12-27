@@ -354,7 +354,7 @@ Default `vp test` global setup builds `dist/SocialCalc.instrumented.js` from
 the current source tree before workers start. The shared loader executes that
 UMD through `vm.Script`; Istanbul collects its source counters and enforces
 **100 / 100 / 100 / 100** statements, branches, functions, and lines across
-all thirteen shipping modules and the four LemmaScript facades.
+all sixteen shipping modules and the twenty LemmaScript facades.
 
 `vp run test:coverage` remains the explicit V8 diagnostic. Its build appends a
 source-map reference to the generated UMD so V8 ranges can be attributed back
@@ -398,18 +398,24 @@ hatch.
 
 ## Formula-reference compatibility
 
-`js/formula-ref.ts` is the shipping implementation for
-`OffsetFormulaCoords`, `AdjustFormulaCoords`, `ReplaceFormulaCoords`, and A1
-coordinate algebra. Unless a command-level spreadsheet scenario proves a bug,
-current SocialCalc behavior is the compatibility oracle.
+`core/formula-ref/kernel.bend` (emitted as `js/formula-ref-kernel.generated.js`)
+decides reference rewrites for `OffsetFormulaCoords`, `AdjustFormulaCoords`,
+and `ReplaceFormulaCoords`. `js/formula-ref.ts` is the TypeScript host
+(tokenizing, `ROW_LIMIT` marshaling, and printing) and keeps A1 coordinate
+algebra and `RewriteSheetNameInFormula`. The compatibility oracle is the pinned
+`socialcalc@3.0.8` fixture and the test suite, unless a command-level
+spreadsheet scenario proves a bug.
 
 Required matrix for formula-reference changes:
 
 ```bash
 vp build
-vp test run test/formula-rewrite-cases.test.ts test/formula-rewrite-regressions.test.ts
+vp test run test/core-generated.test.ts test/differential/reference-rewriting-generated.test.ts test/formula-rewrite-cases.test.ts test/formula-rewrite-regressions.test.ts
 vp check
 ```
+
+If you edit `core/formula-ref/`, run `vp run core:build` and `vp run core:check`
+first (see [`core/README.md`](core/README.md)).
 
 Compatibility rules:
 
@@ -424,6 +430,8 @@ Compatibility rules:
 
 The primary fixtures and regressions are:
 
+- `test/core-generated.test.ts`
+- `test/differential/reference-rewriting-generated.test.ts`
 - `test/fixtures/formula-rewrite-cases.json`
 - `test/formula-rewrite-cases.test.ts`
 - `test/formula-rewrite-regressions.test.ts`
@@ -431,13 +439,25 @@ The primary fixtures and regressions are:
 - `test/filldown-persistence.test.ts`
 - `test/sheet-coverage-b.test.ts`
 
-## LemmaScript verification
+## Formal verification
 
-Shipping global scripts cannot be extracted directly by LemmaScript. The
-exported `lemma/*.ts` facades mirror selected pure behavior, Dafny/Lean reason
-about those facades, and Vitest compares them with the shipping bundle. This is
-a formal boundary around the named policies, not a proof of the full DOM or
-command system.
+### Bend 2 kernel
+
+Formula-reference rewrite decisions (`adjust`, `offset`, `replace`) live in
+`core/formula-ref/kernel.bend`, with laws in `core/formula-ref/LAWS.bend` and
+proofs in `core/formula-ref/PROOF.bend`. `vp run core:build` proves the kernel
+with Bend 2.0.41, emits `js/formula-ref-kernel.generated.js`, and updates
+`core/core.lock.json`; `vp run core:check` re-proves and verifies the emitted
+output. See [`core/README.md`](core/README.md) for boundaries and traps.
+
+### LemmaScript verification
+
+`lsc` 0.5.13 extracts top-level `function` declarations without `export`, but
+silently skips function expressions assigned to a property (`F.name = function`),
+which is how shipping `js/*.ts` files attach APIs. The exported `lemma/*.ts`
+facades mirror selected pure behavior, Dafny/Lean reason about those facades,
+and Vitest compares them with the shipping bundle. This is a formal boundary
+around the named policies, not a proof of the full DOM or command system.
 
 | Facade                   | Verified surface                                                         | Dafny VCs |
 | ------------------------ | ------------------------------------------------------------------------ | --------: |
@@ -476,7 +496,9 @@ over proof-bearing models; use the regeneration command so proof bodies survive.
 
 ## Mutation testing
 
-Stryker mutates all thirteen shipping modules with no mutator exclusions.
+Stryker mutates thirteen of the sixteen shipping modules with no mutator
+exclusions. `js/workbook.ts`, `js/socialcalcdatavalidation.ts`, and
+`js/workbook-ui.ts` ship in the bundle but carry no measured baseline yet.
 String, regex, CSS, and format-table mutations remain observable behavior and
 are scored rather than filtered.
 
@@ -501,13 +523,13 @@ Modes:
   for every module.
 
 Current registered baselines (exact-module measurements on 2026-07-13,
-2026-07-14, 2026-07-19, 2026-07-22, or 2026-07-23):
+2026-07-14, 2026-07-19, 2026-07-22, 2026-07-23, or 2026-12-24):
 
 | Module                            |   Score | Floor | Mutants |
 | --------------------------------- | ------: | ----: | ------: |
 | `socialcalcconstants.ts`          | 100.00% |   100 |     679 |
 | `formula-parse.ts`                |  97.80% |    97 |     636 |
-| `formula-ref.ts`                  |  97.22% |    97 |     467 |
+| `formula-ref.ts`                  |  95.14% |    95 |     514 |
 | `formula-operand.ts`              |  94.36% |    94 |     337 |
 | `formatnumber2.ts`                |  93.78% |    93 |   1,399 |
 | `pivot.ts`                        |  78.96% |    78 |   1,022 |
@@ -554,15 +576,16 @@ command/formula/save-load smoke test. The workflow header documents the required
 npm trusted-publisher, environment-reviewer, and GitHub release-immutability
 settings.
 
-The blocking audit rejects high/critical findings. Two accepted moderate,
-development-only findings are documented with owners and expiry conditions in
-`docs/security-disposition.json`; no advisory package is included in the npm
-tarball.
+The blocking audit rejects high/critical findings. One accepted moderate,
+development-only `uuid` finding is documented with an owner and expiry
+condition in `docs/security-disposition.json`; no advisory package is included
+in the npm tarball.
 
 ## Licensing
 
 The aggregate package license is
-`(CPAL-1.0 AND Artistic-2.0 AND MPL-2.0)`. File headers remain authoritative.
+`(CPAL-1.0 AND Artistic-2.0 AND MPL-2.0 AND Apache-2.0)`.
+File headers remain authoritative.
 
 ### Common Public Attribution License 1.0
 
@@ -584,3 +607,10 @@ The aggregate package license is
 ### Mozilla Public License 2.0
 
 - `images/sc_*.png`
+
+### Apache License 2.0
+
+- `js/formula-ref-kernel.generated.js` (runtime helper functions emitted by
+  [Bend](https://github.com/bendlang/bend) 2.0.41, bundled into
+  `dist/SocialCalc.js` and `dist/SocialCalc.min.js`; Copyright 2026
+  HigherOrderCO; see `LICENSE.txt` and `LEGAL.txt`)

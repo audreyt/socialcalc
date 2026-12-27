@@ -4,8 +4,7 @@
  * precedence decisions in js/formula1.ts's DecodeXLookupModes and the
  * winning-outcome selection wrapped by XMatchFunction/XLookupFunction.
  *
- * Global-script shipping sources cannot be extracted by lsc (no exports);
- * this exported module is the verification surface for Dafny + Lean.
+ * Verification facade for Dafny + Lean (see lemma/a1.ts on lsc extraction).
  *
  * Kept separate from lemma/lookup-result.ts: that facade verifies the
  * unrelated pipe-table TypeLookupTable algorithm (LookupResultType's

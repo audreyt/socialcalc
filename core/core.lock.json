@@ -1,0 +1,9 @@
+{
+  "bend": "bend 2.0.41",
+  "files": {
+    "core/formula-ref/kernel.bend": "c643c60c0ae8db06bb563afb3ad4b2e28a0291c1a084edfcddd4c6e828b0deb8",
+    "core/formula-ref/LAWS.bend": "d514ced49b38ffcd07232f5e61f4308e6ad0097e76e5219befb40cfac54fa3d0",
+    "core/formula-ref/PROOF.bend": "22f333eab4e9d44da0d5e7ec9bd0e08caa9e5363a37e46a79cc57e459050f404",
+    "js/formula-ref-kernel.generated.js": "6a3941d6b1d6f0beb335bf0c9d13b6c230486805ed7bf2964781503a486b63d7"
+  }
+}

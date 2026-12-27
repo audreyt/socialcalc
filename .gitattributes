@@ -1,0 +1,2 @@
+core/**/*.bend text eol=lf
+js/*.generated.js text eol=lf

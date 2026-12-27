@@ -4,8 +4,7 @@
  * NETWORKDAYS.INTL.
  * Non-shipping mirror of the weekend-decode and working-day predicates in
  * js/formula1.ts's SocialCalc.Formula.WorkdayFunctions /
- * NetworkdaysFunctions (see AGENTS.md's "lemma/*.ts" ownership note: shipping
- * global scripts cannot be extracted directly by LemmaScript, so this facade
+ * NetworkdaysFunctions (see lemma/a1.ts on lsc extraction; this facade
  * duplicates only the pure decision predicates, not sheet/range/holiday-list
  * scanning).
  *

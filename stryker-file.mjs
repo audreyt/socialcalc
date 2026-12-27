@@ -192,6 +192,7 @@ const differentialTests = [
   "test/differential/named-ranges.test.ts",
   "test/differential/number-date-formatting.test.ts",
   "test/differential/reference-rewriting.test.ts",
+  "test/differential/reference-rewriting-generated.test.ts",
   "test/differential/save-load-export.test.ts",
 ];
 const adversarialTests = [

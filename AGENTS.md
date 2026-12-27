@@ -37,7 +37,9 @@ or release workflows.
 | Path                                                        | Ownership and role                                                                                    |
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `js/*.ts`                                                   | Hand-maintained shipping implementation; global scripts in build order.                               |
+| `js/formula-ref-kernel.generated.js`                        | Generated Bend global script (`FormulaRefKernel`) emitted by `scripts/core.mjs`; never hand-edit.     |
 | `js/*.d.ts`                                                 | Hand-maintained public/ambient declarations. Keep runtime and declarations aligned.                   |
+| `types/formula-ref-kernel.d.ts`                             | Internal ambient declarations for `FormulaRefKernel`; not published in `package.json`.                |
 | `css/socialcalc.css`                                        | Hand-maintained stylesheet source.                                                                    |
 | `build.ts`                                                  | Vite plugin, ordered source list, Oxc transforms, sourcemaps, UMD wrappers, CSS/minification outputs. |
 | `vite.config.ts`                                            | Build plugin wiring, Vitest discovery, lint policy, unit coverage floors.                             |
@@ -52,6 +54,12 @@ or release workflows.
 | `test/fixtures/oracle-3.0.8/`                               | Pinned, offline compatibility oracle. Never fetch or rewrite it during tests.                         |
 | `e2e/`                                                      | Real-browser Playwright fixtures and tests for DOM, layout, interaction, security, and bundle parity. |
 | `scripts/`                                                  | Standalone package, coverage, mutation, credibility, canary, registry, and workflow guards.           |
+| `scripts/core.mjs`                                          | Proves Bend cores, emits wrapped `js/*-kernel.generated.js`, and verifies `core/core.lock.json`.      |
+| `scripts/core-mutants.mjs`                                  | Manual mutation tester for Bend kernels against `LAWS.bend` (not run in CI).                          |
+| `scripts/install-bend.mjs`                                  | Downloads, SHA-256-verifies, and installs the pinned Bend compiler.                                   |
+| `core/formula-ref/{kernel,LAWS,PROOF}.bend`                 | Bend 2 formula-reference kernel, laws, and proofs.                                                    |
+| `core/core.lock.json`                                       | Pinned Bend version and SHA-256 hashes of Bend sources and generated kernels.                         |
+| `core/README.md`                                            | Bend core contract, change workflow, proof boundaries, and traps.                                     |
 | `lemma/*.ts`                                                | Hand-maintained exported facades mirroring selected pure shipping policies.                           |
 | `lemma/*.dfy`                                               | Hand-maintained proof-bearing Dafny models.                                                           |
 | `lemma/*.proof.lean`, `lemma/a1.spec.lean`                  | Hand-maintained Lean proof/support files.                                                             |
@@ -60,6 +68,7 @@ or release workflows.
 | `stryker-mutation-disposition.json`                         | Source-specific critical-mutant proofs, not an exclusion list.                                        |
 | `docs/security-sink-inventory.md`                           | Enumerated sheet-derived rendering sinks and policy coverage.                                         |
 | `docs/security-disposition.json`                            | Accepted dependency advisories, owners, reachability, and expiry conditions.                          |
+| `.github/workflows/bend.yml`                                | CI workflow verifying Bend proofs and generated core parity (`vp run core:check`).                    |
 | `.github/workflows/release.yml`                             | Tag candidate DAG and separately gated manual publish path.                                           |
 
 ## Toolchain and setup
@@ -69,8 +78,10 @@ or release workflows.
 - TypeScript: lockfile resolution, currently 7.0.2.
 - LemmaScript/lsc: 0.5.13.
 - Dafny in CI: 4.9.0.
-- Lean: 4.24.0.
+- Lean (Lake/LemmaScript): 4.24.0.
 - Lake solvers: Z3 4.15.4 and cvc5 1.3.1.
+- Bend: 2.0.41, pinned in `core/core.lock.json` and `scripts/install-bend.mjs`.
+- Lean (for `bend --verdict`): 4.34.0.
 
 Release-equivalent install:
 
@@ -100,7 +111,12 @@ if a documented dependency path or expiry condition changed.
 - emits `dist/SocialCalc.js` in canonical Oxfmt form and `dist/socialcalc.css`;
 - emits `dist/SocialCalc.min.js` when `--minify` is requested; and
 - emits an unformatted, exactly mapped source bundle only when
-  `SOCIALCALC_COVERAGE=1`.
+  `SOCIALCALC_COVERAGE=1`; and
+- concatenates generated Bend kernels (`js/*.generated.js`, currently
+  `js/formula-ref-kernel.generated.js` immediately before `js/formula-ref.ts`)
+  as plain global scripts, uninstrumented in the Istanbul bundle and omitted
+  from coverage and source maps (`vite.config.ts` also ignores
+  `js/*.generated.js` for formatting and lint).
 
 The UMD exposes `root.SocialCalc` in a browser and `module.exports` in CommonJS.
 There is deliberately no AMD branch. `package.json` is explicitly CommonJS;
@@ -151,6 +167,7 @@ Run focused behavior first. Run broader gates after the change works.
 | Public declaration change                 | `vp check`, `vp run test:package-contract`; add a packed-consumer type assertion when the public surface changes.                                            |
 | `build.ts` / source ordering / UMD change | `vp run typecheck:strict`, `vp build`, `vp fmt dist/SocialCalc.js --check`, coverage attribution tests, bundle serialization/parity tests, package contract. |
 | Formula-reference rewrite                 | The dedicated formula matrix below plus command-level scenarios.                                                                                             |
+| Bend kernel (`core/`)                     | `vp run core:build`, `vp run core:check`, `vp build`, `test/core-generated.test.ts` plus the formula matrix below, `vp check`.                               |
 | Security policy or sink                   | Security unit tests, sink inventory review, Chromium active-content test, full browser suite if DOM behavior changed.                                        |
 | Popup/editor UI behavior                  | Focused hardening test plus the relevant Playwright interaction.                                                                                             |
 | Test helper/fake DOM                      | All directly dependent test files, credibility guard, then the full Vitest suite.                                                                            |
@@ -251,7 +268,7 @@ vp test
 start. `build.ts` instruments each original `js/*.ts` source, assembles
 `dist/SocialCalc.instrumented.js` under the normal UMD wrapper, and writes
 counters to `globalThis.__VITEST_COVERAGE__`. The default gate includes the
-thirteen shipping modules plus the four LemmaScript facades and requires
+sixteen shipping modules plus the twenty LemmaScript facades and requires
 100/100/100/100.
 
 The instrumented bundle is gitignored and never shipped. Ordinary `vp build`
@@ -343,16 +360,20 @@ sinks, sanitizer correctness, and trust decisions.
 
 ## Formula-reference compatibility
 
-The pure helpers in `js/formula-ref.ts` are the shipping oracle for
-`OffsetFormulaCoords`, `AdjustFormulaCoords`, `ReplaceFormulaCoords`, and A1
-coordinate algebra unless a command-level spreadsheet scenario proves current
-behavior wrong. Command handling lives in `js/socialcalc-3.ts`.
+The compatibility oracle for `OffsetFormulaCoords`, `AdjustFormulaCoords`, and
+`ReplaceFormulaCoords` is the pinned `socialcalc@3.0.8` bundle
+(`test/fixtures/oracle-3.0.8/`) and the test suite, unless a command-level
+spreadsheet scenario proves current behavior wrong. The implementation is the
+Bend kernel (`core/formula-ref/kernel.bend`, emitted as
+`js/formula-ref-kernel.generated.js`), hosted by `js/formula-ref.ts` (which
+handles tokenization, `ROW_LIMIT` marshaling, printing, A1 coordinate algebra,
+and `RewriteSheetNameInFormula`). Command handling lives in `js/socialcalc-3.ts`.
 
 Required matrix:
 
 ```bash
 vp build
-vp test run test/formula-rewrite-cases.test.ts test/formula-rewrite-regressions.test.ts
+vp test run test/core-generated.test.ts test/differential/reference-rewriting-generated.test.ts test/formula-rewrite-cases.test.ts test/formula-rewrite-regressions.test.ts
 vp check
 ```
 
@@ -362,6 +383,8 @@ enough.
 
 Primary evidence:
 
+- `test/core-generated.test.ts`
+- `test/differential/reference-rewriting-generated.test.ts`
 - `test/fixtures/formula-rewrite-cases.json`
 - `test/formula-rewrite-cases.test.ts`
 - `test/formula-rewrite-regressions.test.ts`
@@ -385,10 +408,12 @@ commands, and expected outputs. Prose is not evidence.
 
 ## LemmaScript operations
 
-Shipping `js/*.ts` files are global scripts and cannot be extracted directly by
-LemmaScript. The exported facades in `lemma/` mirror selected pure shipping
-behavior. Dafny/Lean apply to the facades; Vitest cross-checks them against the
-shipping bundle.
+`lsc` 0.5.13 extracts top-level `function` declarations even without `export`,
+but silently skips function expressions assigned to a property
+(`F.name = function`). Because shipping `js/*.ts` files attach APIs as property
+assignments on `SocialCalc`, the exported facades in `lemma/` mirror selected
+pure shipping behavior. Dafny/Lean apply to the facades; Vitest cross-checks
+them against the shipping bundle.
 
 `LemmaScript-files.txt` contains:
 
@@ -560,7 +585,9 @@ facade.test.ts` cross-checks every function against its shipping
 
 ## Mutation testing
 
-Stryker covers all thirteen shipping modules with no mutator exclusions.
+Stryker covers thirteen of the sixteen shipping modules with no mutator
+exclusions; `js/workbook.ts`, `js/socialcalcdatavalidation.ts`, and
+`js/workbook-ui.ts` ship in the bundle but carry no measured baseline yet.
 `stryker-file.mjs` is the source of truth for target modules, owned test
 subsets, and release-matrix shard descriptors. `.github/workflows/mutation.yml`
 derives its full matrix from `mutationMatrixLegs()` (which expands
@@ -664,7 +691,7 @@ shipping artifacts.
 
 ## TypeScript and declarations
 
-All thirteen core implementation modules are intended to typecheck:
+All sixteen core implementation modules are intended to typecheck:
 
 - `formatnumber2.ts`
 - `formula-parse.ts`
@@ -679,6 +706,9 @@ All thirteen core implementation modules are intended to typecheck:
 - `socialcalctableeditor.ts`
 - `socialcalcviewer.ts`
 - `socialcalcpopup.ts`
+- `workbook.ts`
+- `socialcalcdatavalidation.ts`
+- `workbook-ui.ts`
 
 Keep this statement honest. Tighten `any` bridges when a runtime/public surface
 requires it; do not claim an ES-module rewrite or complete public typing that
@@ -719,7 +749,7 @@ The contract verifies:
 A `v*` tag runs five independent required gates:
 
 1. core: `vp check` (format, lint, types), strict typecheck, build, Vitest,
-   credibility, Dafny, Lean generation, blocking high/critical audit;
+   credibility, Dafny, Lean generation, Bend core verification, blocking high/critical audit;
 2. merged source coverage;
 3. full thirteen-module mutation matrix and release-gate aggregation;
 4. Chromium/Firefox/WebKit Playwright;
@@ -752,9 +782,9 @@ irreversible, and deleting the release would destroy evidence.
 ### Dependency audit
 
 `vp pm audit --level high` is release-blocking. `vp pm audit --level low` is the
-full review input. Two moderate dev-only findings are currently accepted in
-`docs/security-disposition.json`; each has an owner and time/upstream-triggered
-expiry. Re-audit whenever dependencies change or an expiry condition fires.
+full review input. One moderate dev-only `uuid` finding is currently accepted in
+`docs/security-disposition.json`; it has an owner and time/upstream-triggered
+expiry. Re-audit whenever dependencies change or the expiry condition fires.
 No advisory package is included in the npm tarball.
 
 GitHub Actions must remain pinned to exact commit SHAs with version comments,

@@ -33,6 +33,8 @@ import {
   ruleCheckPassed,
 } from "../lemma/validation";
 
+import { loadSocialCalc } from "./helpers/socialcalc";
+
 /** Minimal context builder; only the fields a given rule kind reads matter. */
 function ctx(overrides: Partial<ValidationContext> = {}): ValidationContext {
   return {
@@ -356,5 +358,78 @@ describe("lemma/validation evaluateValidation precedence and full policy", () =>
     const rule: CustomRule = { kind: RULE_CUSTOM, allowBlank: false, mode: MODE_REJECT };
     expect(evaluateValidation(rule, ctx({ raw: "x", customPass: true }))).toBe(OUTCOME_PASS);
     expect(evaluateValidation(rule, ctx({ raw: "x", customPass: false }))).toBe(OUTCOME_REJECT);
+  });
+});
+
+describe("lemma/validation vs shipping SC.DataValidation helpers", () => {
+  test("IsBlank: facade and shipping agree over empty, whitespace, and non-empty strings", async () => {
+    const SC = await loadSocialCalc();
+    for (const raw of ["", " ", "\t", "\n", "0", "a", "false", "null"]) {
+      expect(isBlank(raw)).toBe(SC.DataValidation.IsBlank(raw));
+    }
+  });
+
+  test("CompareOk: facade and shipping agree over all ops, unknown ops, boundary neighbors, equal and reversed bounds", async () => {
+    const SC = await loadSocialCalc();
+    const ops = [OP_BETWEEN, OP_NOT_BETWEEN, OP_EQ, OP_NE, OP_GT, OP_LT, OP_GE, OP_LE, "bogus", ""];
+    const boundPairs: Array<[bound1: number, bound2: number, values: number[]]> = [
+      // standard ordered bounds: below, on, inside, on, above both boundaries
+      [1, 10, [0, 1, 2, 5, 9, 10, 11]],
+      // negative ordered bounds
+      [-10, -1, [-11, -10, -9, -5, -2, -1, 0]],
+      // equal bounds: neighbors on each side and the boundary itself
+      [5, 5, [4, 5, 6]],
+      // reversed bounds: neighbors on each side of both bounds and middle
+      [10, 1, [0, 1, 2, 5, 9, 10, 11]],
+    ];
+
+    for (const op of ops) {
+      for (const [bound1, bound2, values] of boundPairs) {
+        for (const value of values) {
+          expect(compareOk(op, value, bound1, bound2)).toBe(
+            SC.DataValidation.CompareOk(op, value, bound1, bound2),
+          );
+        }
+      }
+    }
+  });
+
+  test("ComputeOutcome: facade and shipping agree over every allowBlank/blank/passed/mode combination", async () => {
+    const SC = await loadSocialCalc();
+    const bools = [false, true];
+    const modes = [MODE_REJECT, MODE_WARN, "unknown"];
+    for (const allowBlank of bools) {
+      for (const isBlankValue of bools) {
+        for (const checkPassed of bools) {
+          for (const mode of modes) {
+            expect(computeOutcome(allowBlank, isBlankValue, checkPassed, mode)).toBe(
+              SC.DataValidation.ComputeOutcome(allowBlank, isBlankValue, checkPassed, mode),
+            );
+          }
+        }
+      }
+    }
+  });
+
+  test("ListContainsCI: facade and shipping agree over case-variant matches, misses, and empty lists", async () => {
+    const SC = await loadSocialCalc();
+    const cases: Array<[values: string[], raw: string]> = [
+      [["Yes", "No"], "yes"],
+      [["Yes", "No"], "YES"],
+      [["Yes", "No"], "Yes"],
+      [["yes", "no"], "YES"],
+      [["yes", "no"], "No"],
+      [["Alpha", "BETA", "gAmMa"], "beta"],
+      [["Alpha", "BETA", "gAmMa"], "GaMmA"],
+      [["Alpha", "BETA", "gAmMa"], "delta"],
+      [["Alpha", "BETA", "gAmMa"], ""],
+      [[""], ""],
+      [[""], " "],
+      [[], "anything"],
+      [[], ""],
+    ];
+    for (const [values, raw] of cases) {
+      expect(listContainsCI(values, raw)).toBe(SC.DataValidation.ListContainsCI(values, raw));
+    }
   });
 });

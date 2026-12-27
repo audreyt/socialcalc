@@ -16,6 +16,12 @@ image:sc-logo.gif
 "SocialCalc"
 http://www.socialcalc.org/xoattrib
 
+Portions of js/formula-ref-kernel.generated.js (bundled into dist/SocialCalc.js
+and dist/SocialCalc.min.js) include runtime helper functions emitted by Bend 2.0.41
+(https://github.com/bendlang/bend):
+Copyright 2026 HigherOrderCO
+Licensed under the Apache License, Version 2.0 (see LICENSE.txt).
+
 =========================================
      SOURCE CODE AVAILABILITY NOTICE
 =========================================

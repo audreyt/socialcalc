@@ -19,7 +19,7 @@
   "bugs": {
     "url": "https://github.com/audreyt/socialcalc/issues"
   },
-  "license": "(CPAL-1.0 AND Artistic-2.0 AND MPL-2.0)",
+  "license": "(CPAL-1.0 AND Artistic-2.0 AND MPL-2.0 AND Apache-2.0)",
   "author": "Dan Bricklin",
   "repository": {
     "type": "git",
@@ -42,6 +42,9 @@
   "scripts": {
     "build": "vp build",
     "build:min": "vp build --minify",
+    "core:build": "node scripts/core.mjs build",
+    "core:check": "node scripts/core.mjs check",
+    "core:mutants": "node scripts/core-mutants.mjs",
     "prepack": "vp build --minify",
     "typecheck": "tsc --noEmit",
     "typecheck:strict": "tsc --noEmit -p tsconfig.strict.json",
@@ -92,8 +95,10 @@
   },
   "overrides": {
     "@babel/core": "7.29.7",
-    "brace-expansion@5": "5.0.7",
+    "brace-expansion": "5.0.8",
     "fast-uri": "3.1.4",
+    "minimatch": "10.2.5",
+    "postcss": "8.5.18",
     "qs": "6.15.3"
   },
   "devEngines": {
