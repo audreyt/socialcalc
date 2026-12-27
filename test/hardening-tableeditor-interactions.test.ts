@@ -186,6 +186,18 @@ test("ScheduleRender schedules a timer; DoRenderStep runs synchronously and sche
   expect(editor.timeout).not.toBeNull();
   expect(editor.timeout).not.toBe(firstTimer);
 
+  // ignoreRender=true suppresses scheduling entirely (used by formDataViewer).
+  const savedTimeout = editor.timeout;
+  window.clearTimeout(savedTimeout as number);
+  editor.timeout = null;
+  editor.ignoreRender = true;
+  try {
+    editor.ScheduleRender();
+    expect(editor.timeout).toBeNull();
+  } finally {
+    editor.ignoreRender = false;
+  }
+
   let renderSheetCalled = false;
   const origRenderSheet = editor.EditorRenderSheet.bind(editor);
   editor.EditorRenderSheet = () => {
