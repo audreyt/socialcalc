@@ -4,11 +4,11 @@ import ./kernel.bend as K
 # Specification helpers (Base and K's data types only; never K's internal functions).
 
 # Grid bounds: columns 1..702 (A..ZZ), rows 1 and up.
-def in_grid(+col: Nat, row: Nat) -> Bool:
+def spec_in_grid(+col: Nat, row: Nat) -> Bool:
   Bool.and(Nat.is_le(1n, col), Bool.and(Nat.is_le(col, 702n), Nat.is_le(1n, row)))
 
 # Inclusive sort rectangle: left <= col <= right and top <= row <= bottom.
-def in_band(b: K.Band, +col: Nat, +row: Nat) -> Bool:
+def spec_in_band(b: K.Band, +col: Nat, +row: Nat) -> Bool:
   match b:
     case K.Band{left, right, top, bottom}:
       Bool.and(Nat.is_le(left, col),
@@ -50,7 +50,7 @@ def is_cell(t: K.Tok) -> Bool:
 def tok_in_grid(t: K.Tok) -> Bool:
   match t:
     case K.Cell{_, col, _, row}:
-      in_grid(col, row)
+      spec_in_grid(col, row)
     case _:
       True{}
 
@@ -121,7 +121,7 @@ def is_zero_shift(s: K.Shift) -> Bool:
 
 # Cell if (col, row) lies in col 1..702 and row >= 1, else Dead (#REF!).
 def expect_cell(ac: Bool, +c: Nat, ar: Bool, +r: Nat) -> K.Tok:
-  Bool.pick(K.Tok, in_grid(c, r), K.Cell{ac, c, ar, r}, K.Dead{})
+  Bool.pick(K.Tok, spec_in_grid(c, r), K.Cell{ac, c, ar, r}, K.Dead{})
 
 # Single-axis coordinate after a shift: "$" locks the axis, else Up adds and Down subtracts.
 def shifted(locked: Bool, s: K.Shift, n: Nat) -> Nat:
@@ -167,7 +167,7 @@ def offset_moves(band: Maybe<&2, K.Band>, q: Bool, col: Nat, row: Nat) -> Bool:
     case Some{b} True{}:
       False{}
     case Some{b} False{}:
-      in_band(b, col, row)
+      spec_in_band(b, col, row)
 
 def expect_offset(
   band: Maybe<&2, K.Band>, q: Bool, cols: K.Shift, rows: K.Shift,
@@ -289,8 +289,8 @@ law adjust_keeps_qualified_range:
   for +rest: List<&2, K.Tok>
   for +cols: K.Edit
   for +rows: K.Edit
-  for ok1: {in_grid(c1, r1) == True{} : Bool}
-  for ok2: {in_grid(c2, r2) == True{} : Bool}
+  for ok1: {spec_in_grid(c1, r1) == True{} : Bool}
+  for ok2: {spec_in_grid(c2, r2) == True{} : Bool}
   {List.take(&2, K.Tok, List.drop(&2, K.Tok, K.adjust(List.append(&2, K.Tok, before, K.Bang{} <> K.Cell{ac1, c1, ar1, r1} <> K.Colon{} <> K.Cell{ac2, c2, ar2, r2} <> rest), cols, rows), List.length(&2, K.Tok, before)), 4n) == [K.Bang{}, K.Cell{ac1, c1, ar1, r1}, K.Colon{}, K.Cell{ac2, c2, ar2, r2}] : List<&2, K.Tok>}
 
 # Both endpoints of another sheet's in-grid range stay untouched when sorting a band, whatever surrounds them.
@@ -308,8 +308,8 @@ law offset_band_keeps_qualified_range:
   for +cols: K.Shift
   for +rows: K.Shift
   for +band: K.Band
-  for ok1: {in_grid(c1, r1) == True{} : Bool}
-  for ok2: {in_grid(c2, r2) == True{} : Bool}
+  for ok1: {spec_in_grid(c1, r1) == True{} : Bool}
+  for ok2: {spec_in_grid(c2, r2) == True{} : Bool}
   {List.take(&2, K.Tok, List.drop(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Bang{} <> K.Cell{ac1, c1, ar1, r1} <> K.Colon{} <> K.Cell{ac2, c2, ar2, r2} <> rest), cols, rows, Some{band}), List.length(&2, K.Tok, before)), 4n) == [K.Bang{}, K.Cell{ac1, c1, ar1, r1}, K.Colon{}, K.Cell{ac2, c2, ar2, r2}] : List<&2, K.Tok>}
 
 # Moving cells on this sheet never rewrites either endpoint of another sheet's range, whatever surrounds it.
@@ -400,7 +400,7 @@ law adjust_front_insert_stays:
   for +by_r: Nat
   for fc: {Nat.is_lt(c, at_c) == True{} : Bool}
   for fr: {Nat.is_lt(r, at_r) == True{} : Bool}
-  for ok: {in_grid(c, r) == True{} : Bool}
+  for ok: {spec_in_grid(c, r) == True{} : Bool}
   {List.get(&2, K.Tok, K.adjust(List.append(&2, K.Tok, before, K.Cell{ac, c, ar, r} <> after), K.Insert{at_c, by_c}, K.Insert{at_r, by_r}), List.length(&2, K.Tok, before)) == Some{K.Cell{ac, c, ar, r}} : Maybe<&2, K.Tok>}
 
 # An in-grid cell strictly in front of a removed column and row band keeps its coordinates.
@@ -417,7 +417,7 @@ law adjust_front_remove_stays:
   for +by_r: Nat
   for fc: {Nat.is_lt(c, at_c) == True{} : Bool}
   for fr: {Nat.is_lt(r, at_r) == True{} : Bool}
-  for ok: {in_grid(c, r) == True{} : Bool}
+  for ok: {spec_in_grid(c, r) == True{} : Bool}
   {List.get(&2, K.Tok, K.adjust(List.append(&2, K.Tok, before, K.Cell{ac, c, ar, r} <> after), K.Remove{at_c, by_c}, K.Remove{at_r, by_r}), List.length(&2, K.Tok, before)) == Some{K.Cell{ac, c, ar, r}} : Maybe<&2, K.Tok>}
 
 # An unqualified cell at column k+at (with k < by) becomes Dead after Remove{at, by} on columns.
@@ -462,7 +462,7 @@ law col_behind_removed_band_moves_back:
   for +by: Nat
   for unq: {qual_after(before, False{}) == False{} : Bool}
   for +behind: {Nat.is_lt(n, at) == False{} : Bool}
-  for ok: {in_grid(n, r) == True{} : Bool}
+  for ok: {spec_in_grid(n, r) == True{} : Bool}
   {List.get(&2, K.Tok, K.adjust(List.append(&2, K.Tok, before, K.Cell{ac, Nat.add(by, n), ar, r} <> after), K.Remove{at, by}, K.Same{}), List.length(&2, K.Tok, before)) == Some{K.Cell{ac, n, ar, r}} : Maybe<&2, K.Tok>}
 
 # An unqualified cell at row by+n (with n >= at) moves back to n after Remove{at, by} on rows, if that stays in the grid.
@@ -477,7 +477,7 @@ law row_behind_removed_band_moves_back:
   for +by: Nat
   for unq: {qual_after(before, False{}) == False{} : Bool}
   for +behind: {Nat.is_lt(n, at) == False{} : Bool}
-  for ok: {in_grid(c, n) == True{} : Bool}
+  for ok: {spec_in_grid(c, n) == True{} : Bool}
   {List.get(&2, K.Tok, K.adjust(List.append(&2, K.Tok, before, K.Cell{ac, c, ar, Nat.add(by, n)} <> after), K.Same{}, K.Remove{at, by}), List.length(&2, K.Tok, before)) == Some{K.Cell{ac, c, ar, n}} : Maybe<&2, K.Tok>}
 
 # ---- 7. Answers never contain a cell outside the grid ----
@@ -579,7 +579,7 @@ law offset_no_band_moves_up:
   for +after: List<&2, K.Tok>
   for +dc: Nat
   for +dr: Nat
-  for ok: {in_grid(Nat.add(dc, c), Nat.add(dr, r)) == True{} : Bool}
+  for ok: {spec_in_grid(Nat.add(dc, c), Nat.add(dr, r)) == True{} : Bool}
   {List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{False{}, c, False{}, r} <> after), K.Up{dc}, K.Up{dr}, None{}), List.length(&2, K.Tok, before)) == Some{K.Cell{False{}, Nat.add(dc, c), False{}, Nat.add(dr, r)}} : Maybe<&2, K.Tok>}
 
 # With a sort band, any in-grid cell before left, past right, above top or below bottom stays as it is.
@@ -597,7 +597,7 @@ law offset_outside_band_stays:
   for +top: Nat
   for +bottom: Nat
   for out: {Bool.or(Nat.is_lt(c, left), Bool.or(Nat.is_lt(right, c), Bool.or(Nat.is_lt(r, top), Nat.is_lt(bottom, r)))) == True{} : Bool}
-  for ok: {in_grid(c, r) == True{} : Bool}
+  for ok: {spec_in_grid(c, r) == True{} : Bool}
   {List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{ac, c, ar, r} <> after), cols, rows, Some{K.Band{left, right, top, bottom}}), List.length(&2, K.Tok, before)) == Some{K.Cell{ac, c, ar, r}} : Maybe<&2, K.Tok>}
 
 # An unqualified cell without "$" on the left edge of a band (for any row from top to bottom) shifts up if that stays in the grid.
@@ -615,7 +615,7 @@ law offset_band_left_edge:
   for lr: {Nat.is_le(left, right) == True{} : Bool}
   for tr: {Nat.is_le(top, r) == True{} : Bool}
   for rb: {Nat.is_le(r, bottom) == True{} : Bool}
-  for ok: {in_grid(Nat.add(dc, left), Nat.add(dr, r)) == True{} : Bool}
+  for ok: {spec_in_grid(Nat.add(dc, left), Nat.add(dr, r)) == True{} : Bool}
   {List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{False{}, left, False{}, r} <> after), K.Up{dc}, K.Up{dr}, Some{K.Band{left, right, top, bottom}}), List.length(&2, K.Tok, before)) == Some{K.Cell{False{}, Nat.add(dc, left), False{}, Nat.add(dr, r)}} : Maybe<&2, K.Tok>}
 
 # An unqualified cell without "$" on the right edge of a band (for any row from top to bottom) shifts up if that stays in the grid.
@@ -633,7 +633,7 @@ law offset_band_right_edge:
   for lr: {Nat.is_le(left, right) == True{} : Bool}
   for tr: {Nat.is_le(top, r) == True{} : Bool}
   for rb: {Nat.is_le(r, bottom) == True{} : Bool}
-  for ok: {in_grid(Nat.add(dc, right), Nat.add(dr, r)) == True{} : Bool}
+  for ok: {spec_in_grid(Nat.add(dc, right), Nat.add(dr, r)) == True{} : Bool}
   {List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{False{}, right, False{}, r} <> after), K.Up{dc}, K.Up{dr}, Some{K.Band{left, right, top, bottom}}), List.length(&2, K.Tok, before)) == Some{K.Cell{False{}, Nat.add(dc, right), False{}, Nat.add(dr, r)}} : Maybe<&2, K.Tok>}
 
 # An unqualified cell without "$" on the top edge of a band (for any column from left to right) shifts up if that stays in the grid.
@@ -651,7 +651,7 @@ law offset_band_top_edge:
   for lc: {Nat.is_le(left, c) == True{} : Bool}
   for cr: {Nat.is_le(c, right) == True{} : Bool}
   for tb: {Nat.is_le(top, bottom) == True{} : Bool}
-  for ok: {in_grid(Nat.add(dc, c), Nat.add(dr, top)) == True{} : Bool}
+  for ok: {spec_in_grid(Nat.add(dc, c), Nat.add(dr, top)) == True{} : Bool}
   {List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{False{}, c, False{}, top} <> after), K.Up{dc}, K.Up{dr}, Some{K.Band{left, right, top, bottom}}), List.length(&2, K.Tok, before)) == Some{K.Cell{False{}, Nat.add(dc, c), False{}, Nat.add(dr, top)}} : Maybe<&2, K.Tok>}
 
 # An unqualified cell without "$" on the bottom edge of a band (for any column from left to right) shifts up if that stays in the grid.
@@ -669,7 +669,7 @@ law offset_band_bottom_edge:
   for lc: {Nat.is_le(left, c) == True{} : Bool}
   for cr: {Nat.is_le(c, right) == True{} : Bool}
   for tb: {Nat.is_le(top, bottom) == True{} : Bool}
-  for ok: {in_grid(Nat.add(dc, c), Nat.add(dr, bottom)) == True{} : Bool}
+  for ok: {spec_in_grid(Nat.add(dc, c), Nat.add(dr, bottom)) == True{} : Bool}
   {List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{False{}, c, False{}, bottom} <> after), K.Up{dc}, K.Up{dr}, Some{K.Band{left, right, top, bottom}}), List.length(&2, K.Tok, before)) == Some{K.Cell{False{}, Nat.add(dc, c), False{}, Nat.add(dr, bottom)}} : Maybe<&2, K.Tok>}
 
 # ---- 12. Exact cell behavior under replace (general spec + independent direct laws) ----

@@ -427,7 +427,7 @@ law in_band_eq:
   for +b: K.Band
   for +c: Nat
   for +r: Nat
-  {K.in_band(b, c, r) == L.in_band(b, c, r) : Bool}
+  {K.in_band(b, c, r) == L.spec_in_band(b, c, r) : Bool}
 def in_band_eq(b, c, r):
   match b:
     case K.Band{left, right, top, bottom}:
@@ -1082,7 +1082,7 @@ law insert_row_in_grid.case:
   for +c: Nat
   for +r: Nat
   for +by: Nat
-  for +ok: {L.in_grid(c, r) == True{} : Bool}
+  for +ok: {L.spec_in_grid(c, r) == True{} : Bool}
   {K.in_grid(c, K.insert_axis.if(front, r, by)) == True{} : Bool}
 def insert_row_in_grid.case(front, c, r, by, ok):
   match front:
@@ -1104,7 +1104,7 @@ law insert_row_in_grid:
   for +r: Nat
   for +at: Nat
   for +by: Nat
-  for +ok: {L.in_grid(c, r) == True{} : Bool}
+  for +ok: {L.spec_in_grid(c, r) == True{} : Bool}
   {K.in_grid(c, K.insert_axis(r, at, by)) == True{} : Bool}
 def insert_row_in_grid(c, r, at, by, ok):
   insert_row_in_grid.case(Nat.is_lt(r, at), c, r, by, ok)
@@ -1129,7 +1129,7 @@ def roundtrip_rows(ts, q, at, by, ok):
           %Equal.sym(List<&2, K.Tok>, adjust_from(adjust_from(rest, True{}, K.Same{}, K.Insert{at, by}), True{}, K.Same{}, K.Remove{at, by}), rest, roundtrip_rows(rest, True{}, at, by, and_right(K.in_grid(c, r), L.all_in_grid(rest), ok))) : {K.Cell{ac, c, ar, r} <> _ == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}
           {==}
         case K.Cell{+ac, +c, +ar, +r} False{}:
-          %Equal.sym(Bool, K.in_grid(c, K.insert_axis(r, at, by)), True{}, insert_row_in_grid(c, r, at, by, and_left(L.in_grid(c, r), L.all_in_grid(rest), ok))) : {adjust_from(K.grid_cell.if(_, ac, c, ar, K.insert_axis(r, at, by)) <> adjust_from(rest, False{}, K.Same{}, K.Insert{at, by}), False{}, K.Same{}, K.Remove{at, by}) == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}
+          %Equal.sym(Bool, K.in_grid(c, K.insert_axis(r, at, by)), True{}, insert_row_in_grid(c, r, at, by, and_left(L.spec_in_grid(c, r), L.all_in_grid(rest), ok))) : {adjust_from(K.grid_cell.if(_, ac, c, ar, K.insert_axis(r, at, by)) <> adjust_from(rest, False{}, K.Same{}, K.Insert{at, by}), False{}, K.Same{}, K.Remove{at, by}) == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}
           %Equal.sym(Maybe<&2, Nat>, K.remove_axis(K.insert_axis(r, at, by), at, by), Some{r}, remove_insert_axis(r, at, by)) : {K.adjust_pair(Some{c}, _, ac, ar) <> adjust_from(adjust_from(rest, False{}, K.Same{}, K.Insert{at, by}), False{}, K.Same{}, K.Remove{at, by}) == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}
           %Equal.sym(Bool, K.in_grid(c, r), True{}, and_left(K.in_grid(c, r), L.all_in_grid(rest), ok)) : {K.grid_cell.if(_, ac, c, ar, r) <> adjust_from(adjust_from(rest, False{}, K.Same{}, K.Insert{at, by}), False{}, K.Same{}, K.Remove{at, by}) == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}
           %Equal.sym(List<&2, K.Tok>, adjust_from(adjust_from(rest, False{}, K.Same{}, K.Insert{at, by}), False{}, K.Same{}, K.Remove{at, by}), rest, roundtrip_rows(rest, False{}, at, by, and_right(K.in_grid(c, r), L.all_in_grid(rest), ok))) : {K.Cell{ac, c, ar, r} <> _ == K.Cell{ac, c, ar, r} <> rest : List<&2, K.Tok>}
@@ -1343,7 +1343,7 @@ law adjust_front_insert_cell:
   for +by_r: Nat
   for fc: {Nat.is_lt(c, at_c) == True{} : Bool}
   for fr: {Nat.is_lt(r, at_r) == True{} : Bool}
-  for ok: {L.in_grid(c, r) == True{} : Bool}
+  for ok: {L.spec_in_grid(c, r) == True{} : Bool}
   {K.adjust_cell(q, ac, c, ar, r, K.Insert{at_c, by_c}, K.Insert{at_r, by_r}) == K.Cell{ac, c, ar, r} : K.Tok}
 def adjust_front_insert_cell(q, ac, c, ar, r, at_c, by_c, at_r, by_r, fc, fr, ok):
   match q:
@@ -1375,7 +1375,7 @@ law adjust_front_remove_cell:
   for +by_r: Nat
   for fc: {Nat.is_lt(c, at_c) == True{} : Bool}
   for fr: {Nat.is_lt(r, at_r) == True{} : Bool}
-  for ok: {L.in_grid(c, r) == True{} : Bool}
+  for ok: {L.spec_in_grid(c, r) == True{} : Bool}
   {K.adjust_cell(q, ac, c, ar, r, K.Remove{at_c, by_c}, K.Remove{at_r, by_r}) == K.Cell{ac, c, ar, r} : K.Tok}
 def adjust_front_remove_cell(q, ac, c, ar, r, at_c, by_c, at_r, by_r, fc, fr, ok):
   match q:
@@ -1445,7 +1445,7 @@ law tok_in_grid_grid_cell.case:
   for +c: Nat
   for +ar: Bool
   for +r: Nat
-  for h: {L.in_grid(c, r) == ok : Bool}
+  for h: {L.spec_in_grid(c, r) == ok : Bool}
   {L.tok_in_grid(K.grid_cell.if(ok, ac, c, ar, r)) == True{} : Bool}
 def tok_in_grid_grid_cell.case(ok, ac, c, ar, r, h):
   match ok:
@@ -2114,7 +2114,7 @@ law offset_outside_band_cell:
   for +top: Nat
   for +bottom: Nat
   for out: {Bool.or(Nat.is_lt(c, left), Bool.or(Nat.is_lt(right, c), Bool.or(Nat.is_lt(r, top), Nat.is_lt(bottom, r)))) == True{} : Bool}
-  for ok: {L.in_grid(c, r) == True{} : Bool}
+  for ok: {L.spec_in_grid(c, r) == True{} : Bool}
   {K.offset_tok(q, K.Cell{ac, c, ar, r}, cols, rows, Some{K.Band{left, right, top, bottom}}) == K.Cell{ac, c, ar, r} : K.Tok}
 def offset_outside_band_cell(q, ac, c, ar, r, cols, rows, left, right, top, bottom, out, ok):
   match q:
@@ -2143,7 +2143,7 @@ law offset_band_edge_up:
   for +b: K.Band
   for unq: {L.qual_after(before, False{}) == False{} : Bool}
   for ib: {K.in_band(b, c, r) == True{} : Bool}
-  for ok: {L.in_grid(Nat.add(dc, c), Nat.add(dr, r)) == True{} : Bool}
+  for ok: {L.spec_in_grid(Nat.add(dc, c), Nat.add(dr, r)) == True{} : Bool}
   {List.get(&2, K.Tok, K.offset(List.append(&2, K.Tok, before, K.Cell{False{}, c, False{}, r} <> after), K.Up{dc}, K.Up{dr}, Some{b}), List.length(&2, K.Tok, before))
     == Some{K.Cell{False{}, Nat.add(dc, c), False{}, Nat.add(dr, r)}} : Maybe<&2, K.Tok>}
 def offset_band_edge_up(before, c, r, after, dc, dr, b, unq, ib, ok):
