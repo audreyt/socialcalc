@@ -4,6 +4,10 @@
     "core/formula-ref/kernel.bend": "c643c60c0ae8db06bb563afb3ad4b2e28a0291c1a084edfcddd4c6e828b0deb8",
     "core/formula-ref/LAWS.bend": "d514ced49b38ffcd07232f5e61f4308e6ad0097e76e5219befb40cfac54fa3d0",
     "core/formula-ref/PROOF.bend": "22f333eab4e9d44da0d5e7ec9bd0e08caa9e5363a37e46a79cc57e459050f404",
-    "js/formula-ref-kernel.generated.js": "6a3941d6b1d6f0beb335bf0c9d13b6c230486805ed7bf2964781503a486b63d7"
+    "js/formula-ref-kernel.generated.js": "6a3941d6b1d6f0beb335bf0c9d13b6c230486805ed7bf2964781503a486b63d7",
+    "core/workday/kernel.bend": "059a3ea1c737d2bf8292f824c9c17d7bdc8596cdd54be00fc24fbc4feb396244",
+    "core/workday/LAWS.bend": "61122db505bf33dd7371f55dd00c88547cea63de1abdc83dceaaa1773d36552e",
+    "core/workday/PROOF.bend": "10a4035322b26472f568897cfeea218620c145da0817f44f8683b540ea488a64",
+    "js/workday-kernel.generated.js": "62339744c14f29cd3d9a22f573c70cd17401041fc33f547b70aacf70587f7bd7"
   }
 }

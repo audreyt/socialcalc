@@ -139,6 +139,7 @@ const coreFiles = [
   "pivot.ts",
   "socialcalctableeditor.js",
   "formatnumber2.js",
+  "workday-kernel.generated.js",
   "formula1.js",
   "formula-parse.ts",
   "formula-operand.ts",

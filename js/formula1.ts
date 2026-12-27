@@ -6341,68 +6341,49 @@ SocialCalc.Formula.FunctionList["YEARFRAC"] = [
 # WORKDAY.INTL(start_date,days,[weekend],[holidays])
 # NETWORKDAYS.INTL(start_date,end_date,[weekend],[holidays])
 #
-# Shared weekend/holiday working-day policy. The plain (non-.INTL) forms
-# use the default Saturday/Sunday weekend (equivalent to .INTL weekend
-# code 1). weekend accepts either a numeric code (1-7 two-day pairs,
-# 11-17 single day) or a 7-character "0"/"1" mask (position 1=Monday..
-# position 7=Sunday, "1"=non-working); an all-"1" mask or any other
-# illegal code/mask is #NUM!/#VALUE!. Holidays is an optional range/coord
-# of serial dates; duplicate or blank holiday entries are harmless (a day
-# is either a holiday or not — scanning them twice changes nothing).
-# See lemma/weekday-policy.ts for the verified legality/decode/working-day
-# predicates this mirrors (weekendCodeToMask, isLegalWeekendMask,
-# isNonWorkingDay); the calendar/holiday-scan loops below stay
-# runtime-tested only, matching that facade's documented split.
+# Shared weekend/holiday working-day policy, executed by the verified Bend
+# kernel WorkdayKernel (core/workday/kernel.bend, compiled to
+# js/workday-kernel.generated.js). The plain (non-.INTL) forms use the default
+# Saturday/Sunday weekend (equivalent to .INTL weekend code 1). weekend accepts
+# either a numeric code (1-7 two-day pairs, 11-17 single day) or a 7-character
+# "0"/"1" mask (position 1=Monday..position 7=Sunday, "1"=non-working); an
+# all-"1" mask or any other illegal code/mask is #NUM!/#VALUE!. Holidays is an
+# optional range/coord of serial dates; duplicate or blank holiday entries are
+# harmless (a day is either a holiday or not — scanning them twice changes
+# nothing). lemma/weekday-policy.ts stays as the parallel Dafny/Lean facade.
 #
 */
-
 /** Default weekend mask (Saturday+Sunday off) — .INTL weekend code 1. */
 FormulaMut.DEFAULT_WEEKEND_MASK = 96; // pow2(5) + pow2(6): Saturday(5) + Sunday(6)
 
 /**
  * Decode a WORKDAY.INTL/NETWORKDAYS.INTL weekend argument (numeric code or
- * 7-char mask string) to a Mon(day 0)..Sun(day 6) mask, with a non-empty
- * errortype ("e#NUM!"/"e#VALUE!") on any illegal code/mask/type.
- * Mirrors lemma/weekday-policy.ts's weekendCodeToMask/isLegalWeekendMask.
+ * 7-char mask string) to a Mon(day 0)..Sun(day 6) mask via WorkdayKernel,
+ * returning a non-empty errortype ("e#NUM!"/"e#VALUE!") on any illegal
+ * code/mask/type.
  */
 FormulaMut.DecodeWeekendArgument = function (
   value: unknown,
   valuetype: string,
 ): { mask: number; errortype: string } {
-  if (valuetype.charAt(0) == "e") {
-    return { mask: 0, errortype: valuetype };
-  }
+  if (valuetype.charAt(0) == "e") return { mask: 0, errortype: valuetype };
   if (valuetype.charAt(0) == "n") {
     var code = Math.trunc(value as number);
-    var mask: number;
-    if (code >= 1 && code <= 7) {
-      var first = (code + 4) % 7;
-      var second = (first + 1) % 7;
-      mask = Math.pow(2, first) + Math.pow(2, second);
-    } else if (code >= 11 && code <= 17) {
-      mask = Math.pow(2, (code + 2) % 7);
-    } else {
-      return { mask: 0, errortype: "e#NUM!" };
-    }
-    return { mask: mask, errortype: "" };
+    if (!(code >= 0 && code <= 17)) return { mask: 0, errortype: "e#NUM!" };
+    var decoded = WorkdayKernel.decode_weekend_code(code);
+    if (decoded.$ === "None") return { mask: 0, errortype: "e#NUM!" };
+    return { mask: decoded.value, errortype: "" };
   }
   if (valuetype.charAt(0) == "t") {
     var str = String(value);
-    if (str.length != 7) {
-      return { mask: 0, errortype: "e#VALUE!" };
-    }
+    if (str.length != 7) return { mask: 0, errortype: "e#VALUE!" };
     var strmask = 0;
     for (var i = 0; i < 7; i++) {
       var ch = str.charAt(i);
-      if (ch != "0" && ch != "1") {
-        return { mask: 0, errortype: "e#VALUE!" };
-      }
+      if (ch != "0" && ch != "1") return { mask: 0, errortype: "e#VALUE!" };
       if (ch == "1") strmask += Math.pow(2, i);
     }
-    if (strmask == 127) {
-      // every day non-working: no working day to land on
-      return { mask: 0, errortype: "e#VALUE!" };
-    }
+    if (!WorkdayKernel.is_legal_mask(strmask)) return { mask: 0, errortype: "e#VALUE!" };
     return { mask: strmask, errortype: "" };
   }
   return { mask: 0, errortype: "e#VALUE!" };
@@ -6427,9 +6408,7 @@ FormulaMut.CollectHolidaySerials = function (
     var holidaylist: SocialCalc.FormulaOperand[] = [holidayoperand];
     while (holidaylist.length > 0) {
       var value = scf.OperandValueAndType(sheet, holidaylist);
-      if (value.type.charAt(0) == "n") {
-        holidays.add(Math.floor(value.value as number));
-      }
+      if (value.type.charAt(0) == "n") holidays.add(Math.floor(value.value as number));
     }
     return holidays;
   }
@@ -6450,13 +6429,11 @@ FormulaMut.WorkdayNetworkdaysFunctions = function (fname, operand, foperand, she
   var scf = SocialCalc.Formula;
   var isIntl = fname == "WORKDAY.INTL" || fname == "NETWORKDAYS.INTL";
   var isWorkday = fname == "WORKDAY" || fname == "WORKDAY.INTL";
-
   var PushOperand = function (t: any, v: any) {
     operand.push({ type: t, value: v });
   };
-
   var startdate = scf.OperandAsNumber(sheet, foperand);
-  var secondarg = scf.OperandAsNumber(sheet, foperand); // "days" for WORKDAY, "end_date" for NETWORKDAYS
+  var secondarg = scf.OperandAsNumber(sheet, foperand);
   var resulttype = scf.LookupResultType(
     startdate.type,
     secondarg.type,
@@ -6466,7 +6443,6 @@ FormulaMut.WorkdayNetworkdaysFunctions = function (fname, operand, foperand, she
     PushOperand(resulttype, 0);
     return;
   }
-
   var mask = scf.DEFAULT_WEEKEND_MASK;
   if (isIntl && foperand.length) {
     // weekend is always positional argument 3 for the .INTL forms — never
@@ -6482,7 +6458,6 @@ FormulaMut.WorkdayNetworkdaysFunctions = function (fname, operand, foperand, she
     }
     mask = decoded.mask;
   }
-
   var holidays: Set<number> | null = null;
   if (foperand.length) {
     var holidayoperand = scf.TopOfStackValueAndType(sheet, foperand);
@@ -6492,45 +6467,70 @@ FormulaMut.WorkdayNetworkdaysFunctions = function (fname, operand, foperand, she
       return;
     }
     if (foperand.length) {
-      // too many arguments
       scf.FunctionArgsError(fname, operand);
       return;
     }
   }
-
-  var dayIsWorking = function (serial: number): boolean {
-    var sundayDow = (((Math.floor(serial) + 6) % 7) + 7) % 7; // 0=Sunday..6=Saturday
-    var isoDow = (sundayDow + 6) % 7; // 0=Monday..6=Sunday
-    var dayOff = Math.floor(mask / Math.pow(2, isoDow)) % 2 == 1;
-    if (dayOff) return false;
-    if (holidays && holidays.has(Math.floor(serial))) return false;
-    return true;
+  var WORKDAY_NAT_LIMIT = 140737488355327; // 2^47 - 1 (keeps kernel additions below 2^48 - 1)
+  var toHolidayList = function (lo: number, hi: number, shift: number) {
+    var list: WorkdayKernelTypes.List<number> = { $: "Nil" };
+    if (holidays)
+      holidays.forEach(function (h) {
+        if (h >= lo && h <= hi) list = { $: "Con", head: h + shift, tail: list };
+      });
+    return list;
   };
-
-  if (isWorkday) {
-    var days = Math.trunc(secondarg.value as number);
-    var direction = days > 0 ? 1 : days < 0 ? -1 : 0;
-    var remaining = Math.abs(days);
-    var cur = Math.floor(startdate.value as number);
-    while (remaining > 0) {
-      cur += direction;
-      if (dayIsWorking(cur)) remaining--;
-    }
-    PushOperand("nd", cur);
+  var startS = Math.floor(startdate.value as number);
+  var secondS = Math.floor(secondarg.value as number);
+  if (!Number.isFinite(startS) || !Number.isFinite(secondS)) {
+    PushOperand("e#NUM!", 0);
     return;
   }
 
-  // NETWORKDAYS[.INTL]
-  var startS = Math.floor(startdate.value as number);
-  var endS = Math.floor(secondarg.value as number);
-  var direction2 = startS <= endS ? 1 : -1;
-  var lo = Math.min(startS, endS);
-  var hi = Math.max(startS, endS);
-  var count = 0;
-  for (var d = lo; d <= hi; d++) {
-    if (dayIsWorking(d)) count++;
+  if (isWorkday) {
+    var days = Math.trunc(secondarg.value as number);
+    var absDays = Math.abs(days);
+    var isBack = days < 0;
+    var holidayCount = 0;
+    if (holidays && days !== 0)
+      holidays.forEach(function (h) {
+        if (isBack ? h < startS : h > startS) holidayCount++;
+      });
+    var maxSpan = 7 * (absDays + holidayCount);
+    var lo = isBack ? startS - maxSpan : startS + 1;
+    var hi = isBack ? startS - 1 : startS + maxSpan;
+    var shiftBase = isBack ? startS - maxSpan : startS;
+    var shift = shiftBase < 0 ? Math.ceil(-shiftBase / 7) * 7 : 0;
+    if (startS + shift + maxSpan > WORKDAY_NAT_LIMIT) {
+      PushOperand("e#NUM!", 0);
+      return;
+    }
+    var stepped = WorkdayKernel.workday_step(
+      startS + shift,
+      absDays,
+      isBack ? { $: "Backward" } : { $: "Forward" },
+      mask,
+      toHolidayList(lo, hi, shift),
+    );
+    PushOperand("nd", (stepped as { $: "Some"; value: number }).value - shift);
+    return;
   }
-  PushOperand("n", direction2 * count);
+
+  var netLo = Math.min(startS, secondS);
+  var netHi = Math.max(startS, secondS);
+  var netShift = netLo < 0 ? Math.ceil(-netLo / 7) * 7 : 0;
+  if (netHi + netShift > WORKDAY_NAT_LIMIT) {
+    PushOperand("e#NUM!", 0);
+    return;
+  }
+  var counted = WorkdayKernel.networkdays_count(
+    startS + netShift,
+    secondS + netShift,
+    mask,
+    toHolidayList(netLo, netHi, netShift),
+  );
+  var net = (counted as { $: "Some"; value: WorkdayKernelTypes.NetDays }).value;
+  PushOperand("n", net.neg ? -net.count : net.count);
   return;
 };
 

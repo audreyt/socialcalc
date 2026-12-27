@@ -31,6 +31,13 @@ export const coreDir = (name) => join(root, "core", name);
 /** Public functions each core is allowed and required to expose. */
 const CORE_EXPORTS = {
   "formula-ref": ["adjust", "offset", "replace"],
+  workday: [
+    "decode_weekend_code",
+    "is_legal_mask",
+    "is_working_day",
+    "workday_step",
+    "networkdays_count",
+  ],
 };
 
 /** @returns {string[]} */
