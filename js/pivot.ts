@@ -63,16 +63,78 @@ SC.Pivot.CommandError =
   "Cannot change part of a pivot table output. Delete or refresh the pivot table instead.";
 
 // =============================================================================
-// 1. Pure policy cores (mirror lemma/pivot.ts exactly — see
-//    test/lemma-pivot-facade.test.ts for the exhaustive/boundary cross-check).
+// 1. Pure policy cores (hosted over SpillPivotKernel, matching lemma/pivot.ts
+//    bit-for-bit — see test/lemma-pivot-facade.test.ts and test/core-spill-pivot.test.ts).
 // =============================================================================
+
+var PIVOT_KERNEL_MAX_DIM = 8388607; // 2^23 - 1 so dim*dim < 2^46 << 2^48 - 1
+var PIVOT_KERNEL_MAX_NAT = 140737488355327; // 2^47 - 1
+var PIVOT_KERNEL_AGGS: SpillPivotKernelTypes.AggFn[] = [
+  { $: "AggSum" },
+  { $: "AggCount" },
+  { $: "AggCountA" },
+  { $: "AggAverage" },
+  { $: "AggMin" },
+  { $: "AggMax" },
+];
+
+function pivotRectNat(n: number): number {
+  if (!Number.isInteger(n) || n <= 0) return 0;
+  return n > PIVOT_KERNEL_MAX_DIM ? PIVOT_KERNEL_MAX_DIM : n;
+}
+
+function pivotBudgetNat(n: number): number {
+  if (!Number.isFinite(n) || !(n > 0)) return 0;
+  return n > PIVOT_KERNEL_MAX_NAT ? PIVOT_KERNEL_MAX_NAT : Math.floor(n);
+}
+
+function pivotCountNat(n: number): number {
+  if (!Number.isInteger(n) || !(n > 0)) return 0;
+  return n > PIVOT_KERNEL_MAX_NAT ? PIVOT_KERNEL_MAX_NAT : n;
+}
+
+function pivotValKind(typeChar: string): SpillPivotKernelTypes.ValKind {
+  if (typeChar === "n") return { $: "ValNum" };
+  if (typeChar === "t") return { $: "ValTxt" };
+  if (typeChar === "e") return { $: "ValErr" };
+  return { $: "ValBlank" };
+}
+
+function pivotAggFn(aggFn: number): SpillPivotKernelTypes.AggFn {
+  return PIVOT_KERNEL_AGGS[aggFn] || { $: "AggSum" };
+}
+
+function pivotDecodeTieBreak(tb: SpillPivotKernelTypes.TieBreak, cmp: number): number {
+  if (tb.$ === "TieUseCmp") return cmp;
+  if (tb.$ === "TieLt") return -1;
+  if (tb.$ === "TieGt") return 1;
+  return 0;
+}
+
+function pivotPrependClaim(
+  claims: SpillPivotKernelTypes.List<SpillPivotKernelTypes.ClaimInput>,
+  cell: any,
+  intersects: boolean,
+): SpillPivotKernelTypes.List<SpillPivotKernelTypes.ClaimInput> {
+  var isForeign = Boolean(cell.spillowner || cell.pivotowner);
+  return {
+    $: "Con",
+    head: {
+      $: "ClaimInput",
+      is_anchor: false,
+      is_blank: false,
+      is_same_owner: false,
+      is_foreign_owner: isForeign,
+      has_user_content: !isForeign && !intersects,
+      is_merged: intersects,
+    },
+    tail: claims,
+  };
+}
 
 /** @param {string} typeChar */
 SC.Pivot.TypeRank = function (typeChar: string): number {
-  if (typeChar === "n") return 0;
-  if (typeChar === "t") return 1;
-  if (typeChar === "e") return 2;
-  return 3;
+  return SpillPivotKernel.type_rank(pivotValKind(typeChar));
 };
 
 /** @param {number} rankA @param {number} rankB @param {number} sameTypeCompare @param {number} indexA @param {number} indexB */
@@ -83,11 +145,14 @@ SC.Pivot.CompareGroupKey = function (
   indexA: number,
   indexB: number,
 ): number {
-  if (rankA !== rankB) return rankA < rankB ? -1 : 1;
-  if (sameTypeCompare !== 0) return sameTypeCompare;
-  if (indexA < indexB) return -1;
-  if (indexA > indexB) return 1;
-  return 0;
+  var tb = SpillPivotKernel.compare_group_key(
+    pivotCountNat(rankA),
+    pivotCountNat(rankB),
+    sameTypeCompare !== 0,
+    pivotCountNat(indexA),
+    pivotCountNat(indexB),
+  );
+  return pivotDecodeTieBreak(tb, sameTypeCompare);
 };
 
 /** @param {string} typeChar */
@@ -102,18 +167,17 @@ SC.Pivot.IsBlankType = function (typeChar: string): boolean {
 
 /** @param {string} typeChar */
 SC.Pivot.AggregateContributesNumeric = function (typeChar: string): boolean {
-  return SC.Pivot.IsNumericType(typeChar);
+  return SC.Pivot.AggregateContributes(SC.Pivot.AGG_COUNT, typeChar);
 };
 
 /** @param {string} typeChar */
 SC.Pivot.AggregateContributesCountA = function (typeChar: string): boolean {
-  return !SC.Pivot.IsBlankType(typeChar);
+  return SC.Pivot.AggregateContributes(SC.Pivot.AGG_COUNTA, typeChar);
 };
 
 /** @param {number} aggFn @param {string} typeChar */
 SC.Pivot.AggregateContributes = function (aggFn: number, typeChar: string): boolean {
-  if (aggFn === SC.Pivot.AGG_COUNTA) return SC.Pivot.AggregateContributesCountA(typeChar);
-  return SC.Pivot.AggregateContributesNumeric(typeChar);
+  return SpillPivotKernel.agg_contributes(pivotAggFn(aggFn), pivotValKind(typeChar));
 };
 
 /** @param {number} sum @param {boolean} contributes @param {number} value */
@@ -152,7 +216,9 @@ SC.Pivot.NextMax = function (
 
 /** @param {number} aggFn @param {number} numericCount */
 SC.Pivot.AggregateStatus = function (aggFn: number, numericCount: number): number {
-  return aggFn === SC.Pivot.AGG_AVERAGE && numericCount === 0 ? 1 : 0;
+  return SpillPivotKernel.agg_status(pivotAggFn(aggFn), pivotCountNat(numericCount)).$ === "AggDiv0"
+    ? 1
+    : 0;
 };
 
 /**
@@ -168,17 +234,18 @@ SC.Pivot.PlanPivotStatus = function (
   maxRow: number,
   maxCells: number,
 ): number {
-  if (!(rows > 0 && cols > 0)) return 1;
-  if (
-    !(
-      anchorCol >= 1 &&
-      anchorRow >= 1 &&
-      anchorCol + cols - 1 <= maxCol &&
-      anchorRow + rows - 1 <= maxRow
-    )
-  )
-    return 2;
-  if (rows * cols > maxCells) return 3;
+  var st = SpillPivotKernel.plan_rect_status(
+    pivotRectNat(anchorCol),
+    pivotRectNat(anchorRow),
+    pivotRectNat(rows),
+    pivotRectNat(cols),
+    pivotRectNat(maxCol),
+    pivotRectNat(maxRow),
+    pivotBudgetNat(maxCells),
+  );
+  if (st.$ === "RectInvalidShape") return 1;
+  if (st.$ === "RectBoundsOverflow") return 2;
+  if (st.$ === "RectResourceLimit") return 3;
   return 0;
 };
 
@@ -194,9 +261,17 @@ SC.Pivot.ClassifyPivotClaim = function (
   hasUserContent: boolean,
   isMergedTarget: boolean,
 ): number {
-  if (isAnchorCell) return 0;
-  if (isForeignOwned || hasUserContent || isMergedTarget) return 2;
-  return isBlank || isOwnedBySamePivot ? 1 : 2;
+  var st = SpillPivotKernel.classify_claim(
+    Boolean(isAnchorCell),
+    Boolean(isBlank),
+    Boolean(isOwnedBySamePivot),
+    Boolean(isForeignOwned),
+    Boolean(hasUserContent),
+    Boolean(isMergedTarget),
+  );
+  if (st.$ === "ClaimAllowed") return 0;
+  if (st.$ === "ClaimReclaimable") return 1;
+  return 2;
 };
 
 // =============================================================================
@@ -699,7 +774,7 @@ SC.Pivot.RefreshPivot = function (sheet: any, anchor: string): string {
   // already owned by this same pivot (and is not the anchor) blocks the
   // refresh, mirroring SC.MaterializeSpill's collision scan (merged-cell
   // intersection included).
-  var collision = false;
+  var claims: SpillPivotKernelTypes.List<SpillPivotKernelTypes.ClaimInput> = { $: "Nil" };
   var key: string;
   for (key in sheet.cells) {
     var existing = sheet.cells[key];
@@ -714,12 +789,10 @@ SC.Pivot.RefreshPivot = function (sheet: any, anchor: string): string {
       a.col + (existing.colspan || 1) > cr.col &&
       a.row < cr.row + rows &&
       a.row + (existing.rowspan || 1) > cr.row;
-    if (inRect || intersects) {
-      collision = true;
-      break;
-    }
+    if (inRect || intersects) claims = pivotPrependClaim(claims, existing, intersects);
   }
-  if (collision) return fail("#PIVOT! (output collides with existing content)");
+  if (SpillPivotKernel.has_claim_collision(claims))
+    return fail("#PIVOT! (output collides with existing content)");
 
   // Clear stale children beyond the new footprint.
   var r: number, c: number;

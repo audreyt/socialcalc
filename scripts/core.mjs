@@ -52,6 +52,21 @@ const CORE_EXPORTS = {
     "plan_stack",
     "stack_is_src",
   ],
+  "spill-pivot": [
+    "plan_rect_status",
+    "classify_claim",
+    "classify_resize",
+    "keep_unique",
+    "stable_tie",
+    "classify_filter_mask",
+    "classify_filter_result",
+    "type_rank",
+    "compare_group_key",
+    "agg_contributes",
+    "agg_status",
+    "has_claim_collision",
+    "scan_mutation_decision",
+  ],
 };
 
 /** @returns {string[]} */

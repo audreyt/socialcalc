@@ -253,33 +253,31 @@ FormulaMut.SPILL_MAX_CELLS = 100000;
 // default stack limits) on runaway self-reference before the host JS
 // engine's own call-stack ceiling.
 FormulaMut.LAMBDA_MAX_DEPTH = 200;
-FormulaMut.PlanSpillStatus = function (anchorCol, anchorRow, rows, cols, maxCol, maxRow, maxCells) {
-  if (!(rows > 0 && cols > 0)) return 1;
-  if (
-    !(
-      anchorCol >= 1 &&
-      anchorRow >= 1 &&
-      anchorCol + cols - 1 <= maxCol &&
-      anchorRow + rows - 1 <= maxRow
-    )
-  )
-    return 2;
-  if (rows * cols > maxCells) return 3;
-  return 0;
-};
-FormulaMut.ClassifySpillClaim = function (anchor, blank, owned, foreign, user, merged) {
-  if (anchor) return 0;
-  if (foreign || user || merged) return 2;
-  return blank || owned ? 1 : 2;
-};
+// Spill policies hosted over SpillPivotKernel (clamping helpers live in js/pivot.ts).
+// Keeps exact line count with MUTATION_SHARDS in stryker-file.mjs.
+FormulaMut.PlanSpillStatus = (ac, ar, r, c, mc, mr, cap) =>
+  SC.Pivot.PlanPivotStatus(ac, ar, r, c, mc, mr, cap);
+FormulaMut.ClassifySpillClaim = (a, b, s, f, u, m) => SC.Pivot.ClassifyPivotClaim(a, b, s, f, u, m);
 FormulaMut.ClassifyResizeMembership = function (oldValue, newValue) {
-  return oldValue && newValue ? 0 : !oldValue && newValue ? 1 : oldValue ? 2 : 3;
+  var st = SpillPivotKernel.classify_resize(Boolean(oldValue), Boolean(newValue));
+  if (st.$ === "ResizeRetained") return 0;
+  if (st.$ === "ResizeGrown") return 1;
+  if (st.$ === "ResizeStale") return 2;
+  return 3;
 };
 FormulaMut.KeepUniqueItem = function (index, firstIndex, count, exactlyOnce) {
-  return exactlyOnce ? count === 1 : index === firstIndex;
+  return SpillPivotKernel.keep_unique(
+    pivotCountNat(index),
+    pivotCountNat(firstIndex),
+    pivotCountNat(count),
+    Boolean(exactlyOnce),
+  );
 };
 FormulaMut.StableTieCompare = function (result, indexA, indexB) {
-  return result !== 0 ? result : indexA < indexB ? -1 : indexA > indexB ? 1 : 0;
+  return pivotDecodeTieBreak(
+    SpillPivotKernel.stable_tie(result !== 0, pivotCountNat(indexA), pivotCountNat(indexB)),
+    result,
+  );
 };
 
 // Statistics pure policies mirroring lemma/statistics.ts (Dafny/Lean-verified
@@ -13284,20 +13282,22 @@ function asList<T>(items: T[]): ArrayShapeKernelTypes.List<T> {
 var DEFAULT_PAD_CELL: SocialCalc.FormulaArrayCell = { type: "e#N/A", value: 0 };
 
 // FILTER per-item mask classification: 0 = keep, 1 = drop, 2 = propagate
-// error. Mirrors lemma/spill.ts classifyFilterMask exactly (oracle-checked
-// in test/lemma-spill-facade.test.ts).
+// error. Hosted over SpillPivotKernel, matching lemma/spill.ts exactly
+// (oracle-checked in test/lemma-spill-facade.test.ts).
 FormulaMut.ClassifyFilterMask = function (isError: boolean, isTruthy: boolean): number {
-  if (isError === true) return 2;
-  if (isTruthy === true) return 0;
+  var st = SpillPivotKernel.classify_filter_mask(Boolean(isError), Boolean(isTruthy));
+  if (st.$ === "FilterErr") return 2;
+  if (st.$ === "FilterKeep") return 0;
   return 1;
 };
 
 // FILTER empty-result fallback classification: 0 = use kept rows, 1 = use
-// if_empty, 2 = #CALC! (no if_empty, nothing matched). Mirrors
-// lemma/spill.ts classifyFilterResult exactly.
+// if_empty, 2 = #CALC! (no if_empty, nothing matched). Hosted over
+// SpillPivotKernel, matching lemma/spill.ts exactly.
 FormulaMut.ClassifyFilterResult = function (keptCount: number, hasIfEmpty: boolean): number {
-  if (keptCount > 0) return 0;
-  if (hasIfEmpty === true) return 1;
+  var st = SpillPivotKernel.classify_filter_result(pivotCountNat(keptCount), Boolean(hasIfEmpty));
+  if (st.$ === "FilterKept") return 0;
+  if (st.$ === "FilterIfEmpty") return 1;
   return 2;
 };
 

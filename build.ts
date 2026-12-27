@@ -134,6 +134,7 @@ const umdWrapperBottom = `// Closing half of a UMD IIFE. Inlined in build.ts —
 // Core sources only (no UMD halves). Prefer sibling `.ts` when listed as `.js`.
 const coreFiles = [
   "socialcalcconstants.js",
+  "spill-pivot-kernel.generated.js",
   "socialcalc-3.js",
   "chart.ts",
   "pivot.ts",

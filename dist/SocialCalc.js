@@ -1048,6 +1048,361 @@
     scc.defaultImagePrefix = imagePrefix;
   };
 
+  // Generated from core/spill-pivot/kernel.bend (proved by LAWS.bend and PROOF.bend) — do not edit.
+  // Regenerate with: node scripts/core.mjs build
+  // Runtime helpers emitted by Bend 2.0.41 (https://github.com/bendlang/bend): Copyright 2026 HigherOrderCO, Apache-2.0 (see LICENSE.txt and LEGAL.txt).
+  /** @type {SpillPivotKernelApi} */
+  const SpillPivotKernel = (function () {
+    'use strict';
+    function cmp_new(a, b) {
+      return { $: a < b ? 'LT' : a === b ? 'EQ' : 'GT' };
+    }
+    function nat_chk(n) {
+      if (n > 0xffffffffffff) throw 'bend: a Nat past the largest immediate 2^48-1';
+      return n;
+    }
+    function nat_in(n) {
+      if (!Number.isInteger(n) || n < 0 || n > 2 ** 53)
+        throw 'bend: expected a Nat host number: an integer from 0 to 2^53';
+      return n;
+    }
+    function run_loop(r) {
+      for (; typeof r == 'object' && r && r.$ === '$JMP'; ) r = r.f(r.x);
+      return r;
+    }
+    function run_lib(f, n) {
+      return (...a) =>
+        a.length < n ? run_lib((...b) => f(...a, ...b), n - a.length) : run_loop(f(...a));
+    }
+    function $rect_valid_shape(_rows_0, _cols_0) {
+      return $Bool_and($$Nat_is_le(1, _rows_0), $$Nat_is_le(1, _cols_0));
+    }
+    function $rect_within_bounds(
+      _anchor_col_0,
+      _anchor_row_0,
+      _rows_0,
+      _cols_0,
+      _max_col_0,
+      _max_row_0,
+    ) {
+      let _x_0 = nat_chk(_anchor_col_0 + _cols_0);
+      let _x_1 = nat_chk(_anchor_row_0 + _rows_0);
+      return $Bool_and(
+        $$Nat_is_le(1, _anchor_col_0),
+        $$Bool_and(
+          $$Nat_is_le(1, _anchor_row_0),
+          $$Bool_and(
+            $$Nat_is_le(_x_0 < 1 ? 0 : _x_0 - 1, _max_col_0),
+            $$Nat_is_le(_x_1 < 1 ? 0 : _x_1 - 1, _max_row_0),
+          ),
+        ),
+      );
+    }
+    function $rect_within_budget(_rows_0, _cols_0, _max_cells_0) {
+      return $Nat_is_le(nat_chk(_rows_0 * _cols_0), _max_cells_0);
+    }
+    function $plan_rect_status_budget(_ok_0) {
+      if (_ok_0) return { $: 'RectOk' };
+      else return { $: 'RectResourceLimit' };
+    }
+    function $plan_rect_status_bounds(_ok_0, _rows_0, _cols_0, _max_cells_0) {
+      if (_ok_0)
+        return $plan_rect_status_budget($$rect_within_budget(_rows_0, _cols_0, _max_cells_0));
+      else return { $: 'RectBoundsOverflow' };
+    }
+    function $plan_rect_status_shape(
+      _ok_0,
+      _anchor_col_0,
+      _anchor_row_0,
+      _rows_0,
+      _cols_0,
+      _max_col_0,
+      _max_row_0,
+      _max_cells_0,
+    ) {
+      if (_ok_0)
+        return $plan_rect_status_bounds(
+          $$rect_within_bounds(
+            _anchor_col_0,
+            _anchor_row_0,
+            _rows_0,
+            _cols_0,
+            _max_col_0,
+            _max_row_0,
+          ),
+          _rows_0,
+          _cols_0,
+          _max_cells_0,
+        );
+      else return { $: 'RectInvalidShape' };
+    }
+    function $plan_rect_status(
+      _anchor_col_0,
+      _anchor_row_0,
+      _rows_0,
+      _cols_0,
+      _max_col_0,
+      _max_row_0,
+      _max_cells_0,
+    ) {
+      return $plan_rect_status_shape(
+        $$rect_valid_shape(_rows_0, _cols_0),
+        _anchor_col_0,
+        _anchor_row_0,
+        _rows_0,
+        _cols_0,
+        _max_col_0,
+        _max_row_0,
+        _max_cells_0,
+      );
+    }
+    function $claim_reclaim_if(_ok_0) {
+      if (_ok_0) return { $: 'ClaimReclaimable' };
+      else return { $: 'ClaimCollision' };
+    }
+    function $claim_blocked_if(_blocked_0, _is_blank_0, _is_same_owner_0) {
+      if (_blocked_0) return { $: 'ClaimCollision' };
+      else return $claim_reclaim_if(_is_blank_0 || _is_same_owner_0);
+    }
+    function $classify_claim(
+      _is_anchor_0,
+      _is_blank_0,
+      _is_same_owner_0,
+      _is_foreign_owner_0,
+      _has_user_content_0,
+      _is_merged_0,
+    ) {
+      if (_is_anchor_0) return { $: 'ClaimAllowed' };
+      else
+        return $claim_blocked_if(
+          _is_foreign_owner_0 || _has_user_content_0 || _is_merged_0,
+          _is_blank_0,
+          _is_same_owner_0,
+        );
+    }
+    function $classify_resize(_in_old_0, _in_new_0) {
+      if (_in_old_0) {
+        if (_in_new_0) return { $: 'ResizeRetained' };
+        else return { $: 'ResizeStale' };
+      } else if (_in_new_0) return { $: 'ResizeGrown' };
+      else return { $: 'ResizeOutside' };
+    }
+    function $keep_unique(_index_0, _first_index_0, _count_0, _exactly_once_0) {
+      if (_exactly_once_0) return $Nat_is_eq(_count_0, 1);
+      else return $Nat_is_eq(_index_0, _first_index_0);
+    }
+    function $tie_from_cmp(_c_0) {
+      if (_c_0.$ === 'LT') return { $: 'TieLt' };
+      else if (_c_0.$ === 'EQ') return { $: 'TieEq' };
+      else return { $: 'TieGt' };
+    }
+    function $stable_tie(_cmp_nonzero_0, _index_a_0, _index_b_0) {
+      if (_cmp_nonzero_0) return { $: 'TieUseCmp' };
+      else return $tie_from_cmp(cmp_new(_index_a_0, _index_b_0));
+    }
+    function $filter_mask_truthy(_is_truthy_0) {
+      if (_is_truthy_0) return { $: 'FilterKeep' };
+      else return { $: 'FilterDrop' };
+    }
+    function $classify_filter_mask(_is_error_0, _is_truthy_0) {
+      if (_is_error_0) return { $: 'FilterErr' };
+      else return $filter_mask_truthy(_is_truthy_0);
+    }
+    function $filter_result_empty(_has_if_empty_0) {
+      if (_has_if_empty_0) return { $: 'FilterIfEmpty' };
+      else return { $: 'FilterCalcErr' };
+    }
+    function $classify_filter_result(_kept_count_0, _has_if_empty_0) {
+      if (_kept_count_0 == 0) return $filter_result_empty(_has_if_empty_0);
+      else return { $: 'FilterKept' };
+    }
+    function $type_rank(_kind_0) {
+      if (_kind_0.$ === 'ValNum') return 0;
+      else if (_kind_0.$ === 'ValTxt') return 1;
+      else if (_kind_0.$ === 'ValErr') return 2;
+      else return 3;
+    }
+    function $compare_group_key_same(_c_0, _same_nonzero_0, _index_a_0, _index_b_0) {
+      if (_c_0.$ === 'LT') return { $: 'TieLt' };
+      else if (_c_0.$ === 'GT') return { $: 'TieGt' };
+      else return $stable_tie(_same_nonzero_0, _index_a_0, _index_b_0);
+    }
+    function $compare_group_key(_rank_a_0, _rank_b_0, _same_nonzero_0, _index_a_0, _index_b_0) {
+      return $compare_group_key_same(
+        cmp_new(_rank_a_0, _rank_b_0),
+        _same_nonzero_0,
+        _index_a_0,
+        _index_b_0,
+      );
+    }
+    function $is_kind_num(_kind_0) {
+      if (_kind_0.$ === 'ValNum') return !0;
+      else return !1;
+    }
+    function $is_kind_not_blank(_kind_0) {
+      if (_kind_0.$ === 'ValBlank') return !1;
+      else return !0;
+    }
+    function $agg_contributes(_agg_0, _kind_0) {
+      if (_agg_0.$ === 'AggCountA') return $is_kind_not_blank(_kind_0);
+      else return $is_kind_num(_kind_0);
+    }
+    function $agg_status(_agg_0, _numeric_count_0) {
+      if (_agg_0.$ === 'AggAverage') {
+        if (_numeric_count_0 == 0) return { $: 'AggDiv0' };
+        else return { $: 'AggOk' };
+      } else return { $: 'AggOk' };
+    }
+    function $is_claim_collision(_s_0) {
+      if (_s_0.$ === 'ClaimCollision') return !0;
+      else return !1;
+    }
+    function $has_claim_collision_go($0, $1) {
+      for (;;) {
+        let _claims_0 = $0;
+        let _found_0 = $1;
+        if (_claims_0.$ === 'Nil') {
+          if (_found_0) return !0;
+          else return !1;
+        } else {
+          let _t_0 = _claims_0.head;
+          let _a_0 = _t_0.is_anchor;
+          let _b_0 = _t_0.is_blank;
+          let _s_0 = _t_0.is_same_owner;
+          let _f_0 = _t_0.is_foreign_owner;
+          let _u_0 = _t_0.has_user_content;
+          let _m_0 = _t_0.is_merged;
+          let _rest_0 = _claims_0.tail;
+          if (_found_0) return !0;
+          else {
+            $0 = _rest_0;
+            $1 = $$is_claim_collision($$classify_claim(_a_0, _b_0, _s_0, _f_0, _u_0, _m_0));
+            continue;
+          }
+        }
+      }
+    }
+    function $has_claim_collision(_claims_0) {
+      return $has_claim_collision_go(_claims_0, !1);
+    }
+    function $mut_anchor_decision(_has_spill_anchor_0, _has_pivot_anchor_0, _block_anchors_0) {
+      if (_has_spill_anchor_0) {
+        if (_block_anchors_0) return { $: 'MutSpillErr' };
+        else return { $: 'MutAllow' };
+      } else if (_has_pivot_anchor_0) {
+        if (_block_anchors_0) return { $: 'MutPivotErr' };
+        else return { $: 'MutAllow' };
+      } else if (_block_anchors_0) return { $: 'MutAllow' };
+      else return { $: 'MutAllow' };
+    }
+    function $mut_owners_decision(_so_0, _po_0, _sa_0, _pa_0, _block_anchors_0) {
+      if (_so_0) return { $: 'MutSpillErr' };
+      else if (_po_0) return { $: 'MutPivotErr' };
+      else return $mut_anchor_decision(_sa_0, _pa_0, _block_anchors_0);
+    }
+    function $mut_flag_decision(_flag_0, _block_anchors_0) {
+      let _so_0 = _flag_0.has_spill_owner;
+      let _po_0 = _flag_0.has_pivot_owner;
+      let _sa_0 = _flag_0.has_spill_anchor;
+      let _pa_0 = _flag_0.has_pivot_anchor;
+      return $mut_owners_decision(_so_0, _po_0, _sa_0, _pa_0, _block_anchors_0);
+    }
+    function $scan_mutation_decision_go($0, $1, $2) {
+      for (;;) {
+        let _flags_0 = $0;
+        let _block_anchors_0 = $1;
+        let _found_0 = $2;
+        if (_flags_0.$ === 'Nil') {
+          if (_found_0.$ === 'MutSpillErr') return { $: 'MutSpillErr' };
+          else if (_found_0.$ === 'MutPivotErr') return { $: 'MutPivotErr' };
+          else return { $: 'MutAllow' };
+        } else {
+          let _flag_0 = _flags_0.head;
+          let _rest_0 = _flags_0.tail;
+          if (_found_0.$ === 'MutSpillErr') return { $: 'MutSpillErr' };
+          else if (_found_0.$ === 'MutPivotErr') return { $: 'MutPivotErr' };
+          else {
+            $0 = _rest_0;
+            $1 = _block_anchors_0;
+            $2 = $$mut_flag_decision(_flag_0, _block_anchors_0);
+            continue;
+          }
+        }
+      }
+    }
+    function $scan_mutation_decision(_flags_0, _block_anchors_0) {
+      return $scan_mutation_decision_go(_flags_0, _block_anchors_0, { $: 'MutAllow' });
+    }
+    function $Bool_and(_a_0, _b_0) {
+      if (_a_0) return _b_0;
+      else return !1;
+    }
+    function $Nat_is_le(_a_0, _b_0) {
+      return $Cmp_is_le(cmp_new(_a_0, _b_0));
+    }
+    function $Nat_is_eq(_a_0, _b_0) {
+      return $Cmp_is_eq(cmp_new(_a_0, _b_0));
+    }
+    function $Cmp_is_le(_c_0) {
+      if (_c_0.$ === 'GT') return !1;
+      else return !0;
+    }
+    function $Cmp_is_eq(_c_0) {
+      if (_c_0.$ === 'EQ') return !0;
+      else return !1;
+    }
+    let $$Nat_is_le = $Nat_is_le;
+    let $$Bool_and = $Bool_and;
+    let $$rect_within_budget = $rect_within_budget;
+    let $$rect_within_bounds = $rect_within_bounds;
+    let $$rect_valid_shape = $rect_valid_shape;
+    let $$classify_claim = $classify_claim;
+    let $$is_claim_collision = $is_claim_collision;
+    let $$mut_flag_decision = $mut_flag_decision;
+    return {
+      plan_rect_status: run_lib(
+        (a0, a1, a2, a3, a4, a5, a6) =>
+          run_loop(
+            $plan_rect_status(
+              nat_in(a0),
+              nat_in(a1),
+              nat_in(a2),
+              nat_in(a3),
+              nat_in(a4),
+              nat_in(a5),
+              nat_in(a6),
+            ),
+          ),
+        7,
+      ),
+      classify_claim: run_lib(
+        (a0, a1, a2, a3, a4, a5) => run_loop($classify_claim(a0, a1, a2, a3, a4, a5)),
+        6,
+      ),
+      classify_resize: run_lib((a0, a1) => run_loop($classify_resize(a0, a1)), 2),
+      keep_unique: run_lib(
+        (a0, a1, a2, a3) => run_loop($keep_unique(nat_in(a0), nat_in(a1), nat_in(a2), a3)),
+        4,
+      ),
+      stable_tie: run_lib((a0, a1, a2) => run_loop($stable_tie(a0, nat_in(a1), nat_in(a2))), 3),
+      classify_filter_mask: run_lib((a0, a1) => run_loop($classify_filter_mask(a0, a1)), 2),
+      classify_filter_result: run_lib(
+        (a0, a1) => run_loop($classify_filter_result(nat_in(a0), a1)),
+        2,
+      ),
+      type_rank: run_lib((a0) => run_loop($type_rank(a0)), 1),
+      compare_group_key: run_lib(
+        (a0, a1, a2, a3, a4) =>
+          run_loop($compare_group_key(nat_in(a0), nat_in(a1), a2, nat_in(a3), nat_in(a4))),
+        5,
+      ),
+      agg_contributes: run_lib((a0, a1) => run_loop($agg_contributes(a0, a1)), 2),
+      agg_status: run_lib((a0, a1) => run_loop($agg_status(a0, nat_in(a1))), 2),
+      has_claim_collision: run_lib((a0) => run_loop($has_claim_collision(a0)), 1),
+      scan_mutation_decision: run_lib((a0, a1) => run_loop($scan_mutation_decision(a0, a1)), 2),
+    };
+  })();
+
   // In-place TypeScript conversion of socialcalc-3.js (SocialCalc global script).
   // Ambient API types live in socialcalc-3.d.ts (referenced by dist/SocialCalc.d.ts).
   // Vite+ strips types with Oxc before UMD concat — no runtime tax.
@@ -1519,6 +1874,7 @@ More comments yet to come...
     sheet.pivots = sheet.pivots || {};
     var anchors = {},
       pivotAnchors = {},
+      coveredCells = [],
       parsed = [],
       i,
       range,
@@ -1534,31 +1890,34 @@ More comments yet to come...
       cell = sheet.cells[coord];
       if (!cell || cell.readonly) continue;
       cr = SocialCalc.coordToCr(coord);
-      covered = false;
-      for (i = 0; i < parsed.length; i++) {
-        range = parsed[i];
-        if (
-          cr.col >= range.cr1.col &&
-          cr.col <= range.cr2.col &&
-          cr.row >= range.cr1.row &&
-          cr.row <= range.cr2.row
-        ) {
-          covered = true;
-          break;
-        }
-      }
+      covered = parsed.some(
+        (r) =>
+          cr.col >= r.cr1.col && cr.col <= r.cr2.col && cr.row >= r.cr1.row && cr.row <= r.cr2.row,
+      );
       if (!covered) continue;
-      if (cell.spillowner) return SC.SpillCommandError;
-      if (cell.pivotowner) return SC.Pivot.CommandError;
-      if (cell.spillrows || cell.spillcols) {
-        if (blockAnchors) return SC.SpillCommandError;
-        anchors[coord] = cell;
-      }
-      if (cell.pivotrows || cell.pivotcols) {
-        if (blockAnchors) return SC.Pivot.CommandError;
-        pivotAnchors[coord] = cell;
-      }
+      coveredCells.push(cell);
+      if (cell.spillrows || cell.spillcols) anchors[coord] = cell;
+      if (cell.pivotrows || cell.pivotcols) pivotAnchors[coord] = cell;
     }
+    var flags = { $: 'Nil' };
+    for (i = coveredCells.length - 1; i >= 0; i--) {
+      var fc = coveredCells[i];
+      var fl = {
+        $: 'MutationFlag',
+        has_spill_owner: Boolean(fc.spillowner),
+        has_pivot_owner: Boolean(fc.pivotowner),
+        has_spill_anchor: Boolean(fc.spillrows || fc.spillcols),
+        has_pivot_anchor: Boolean(fc.pivotrows || fc.pivotcols),
+      };
+      flags = {
+        $: 'Con',
+        head: fl,
+        tail: flags,
+      };
+    }
+    var mutDec = SpillPivotKernel.scan_mutation_decision(flags, Boolean(blockAnchors));
+    if (mutDec.$ === 'MutSpillErr') return SC.SpillCommandError;
+    if (mutDec.$ === 'MutPivotErr') return SC.Pivot.CommandError;
     for (coord in anchors) SocialCalc.ClearSpill(sheet, anchors[coord]);
     for (coord in pivotAnchors) {
       SC.Pivot.ClearPivot(sheet, coord);
@@ -1607,7 +1966,7 @@ More comments yet to come...
     }
     var oldrows = anchor.spillrows || 0,
       oldcols = anchor.spillcols || 0;
-    var collision = false;
+    var claims = { $: 'Nil' };
     for (var key in sheet.cells) {
       var old = sheet.cells[key];
       if (!old || key === coord || old.spillowner === coord) continue;
@@ -1621,12 +1980,9 @@ More comments yet to come...
         a.col + (old.colspan || 1) > cr.col &&
         a.row < cr.row + av.rows &&
         a.row + (old.rowspan || 1) > cr.row;
-      if (inrect || intersects) {
-        collision = true;
-        break;
-      }
+      if (inrect || intersects) claims = pivotPrependClaim(claims, old, intersects);
     }
-    if (collision) {
+    if (SpillPivotKernel.has_claim_collision(claims)) {
       SC.ClearSpill(sheet, anchor);
       return null;
     }
@@ -10541,18 +10897,71 @@ More comments yet to come...
   };
   SC.Pivot.CommandError =
     'Cannot change part of a pivot table output. Delete or refresh the pivot table instead.';
+  var PIVOT_KERNEL_MAX_DIM = 8388607;
+  var PIVOT_KERNEL_MAX_NAT = 0x7fffffffffff;
+  var PIVOT_KERNEL_AGGS = [
+    { $: 'AggSum' },
+    { $: 'AggCount' },
+    { $: 'AggCountA' },
+    { $: 'AggAverage' },
+    { $: 'AggMin' },
+    { $: 'AggMax' },
+  ];
+  function pivotRectNat(n) {
+    if (!Number.isInteger(n) || n <= 0) return 0;
+    return n > PIVOT_KERNEL_MAX_DIM ? PIVOT_KERNEL_MAX_DIM : n;
+  }
+  function pivotBudgetNat(n) {
+    if (!Number.isFinite(n) || !(n > 0)) return 0;
+    return n > PIVOT_KERNEL_MAX_NAT ? PIVOT_KERNEL_MAX_NAT : Math.floor(n);
+  }
+  function pivotCountNat(n) {
+    if (!Number.isInteger(n) || !(n > 0)) return 0;
+    return n > PIVOT_KERNEL_MAX_NAT ? PIVOT_KERNEL_MAX_NAT : n;
+  }
+  function pivotValKind(typeChar) {
+    if (typeChar === 'n') return { $: 'ValNum' };
+    if (typeChar === 't') return { $: 'ValTxt' };
+    if (typeChar === 'e') return { $: 'ValErr' };
+    return { $: 'ValBlank' };
+  }
+  function pivotAggFn(aggFn) {
+    return PIVOT_KERNEL_AGGS[aggFn] || { $: 'AggSum' };
+  }
+  function pivotDecodeTieBreak(tb, cmp) {
+    if (tb.$ === 'TieUseCmp') return cmp;
+    if (tb.$ === 'TieLt') return -1;
+    if (tb.$ === 'TieGt') return 1;
+    return 0;
+  }
+  function pivotPrependClaim(claims, cell, intersects) {
+    var isForeign = Boolean(cell.spillowner || cell.pivotowner);
+    return {
+      $: 'Con',
+      head: {
+        $: 'ClaimInput',
+        is_anchor: false,
+        is_blank: false,
+        is_same_owner: false,
+        is_foreign_owner: isForeign,
+        has_user_content: !isForeign && !intersects,
+        is_merged: intersects,
+      },
+      tail: claims,
+    };
+  }
   SC.Pivot.TypeRank = function (typeChar) {
-    if (typeChar === 'n') return 0;
-    if (typeChar === 't') return 1;
-    if (typeChar === 'e') return 2;
-    return 3;
+    return SpillPivotKernel.type_rank(pivotValKind(typeChar));
   };
   SC.Pivot.CompareGroupKey = function (rankA, rankB, sameTypeCompare, indexA, indexB) {
-    if (rankA !== rankB) return rankA < rankB ? -1 : 1;
-    if (sameTypeCompare !== 0) return sameTypeCompare;
-    if (indexA < indexB) return -1;
-    if (indexA > indexB) return 1;
-    return 0;
+    var tb = SpillPivotKernel.compare_group_key(
+      pivotCountNat(rankA),
+      pivotCountNat(rankB),
+      sameTypeCompare !== 0,
+      pivotCountNat(indexA),
+      pivotCountNat(indexB),
+    );
+    return pivotDecodeTieBreak(tb, sameTypeCompare);
   };
   SC.Pivot.IsNumericType = function (typeChar) {
     return typeChar === 'n';
@@ -10561,14 +10970,13 @@ More comments yet to come...
     return typeChar === 'b';
   };
   SC.Pivot.AggregateContributesNumeric = function (typeChar) {
-    return SC.Pivot.IsNumericType(typeChar);
+    return SC.Pivot.AggregateContributes(SC.Pivot.AGG_COUNT, typeChar);
   };
   SC.Pivot.AggregateContributesCountA = function (typeChar) {
-    return !SC.Pivot.IsBlankType(typeChar);
+    return SC.Pivot.AggregateContributes(SC.Pivot.AGG_COUNTA, typeChar);
   };
   SC.Pivot.AggregateContributes = function (aggFn, typeChar) {
-    if (aggFn === SC.Pivot.AGG_COUNTA) return SC.Pivot.AggregateContributesCountA(typeChar);
-    return SC.Pivot.AggregateContributesNumeric(typeChar);
+    return SpillPivotKernel.agg_contributes(pivotAggFn(aggFn), pivotValKind(typeChar));
   };
   SC.Pivot.NextSum = function (sum, contributes, value) {
     return contributes ? sum + value : sum;
@@ -10587,20 +10995,24 @@ More comments yet to come...
     return value > max ? value : max;
   };
   SC.Pivot.AggregateStatus = function (aggFn, numericCount) {
-    return aggFn === SC.Pivot.AGG_AVERAGE && numericCount === 0 ? 1 : 0;
+    return SpillPivotKernel.agg_status(pivotAggFn(aggFn), pivotCountNat(numericCount)).$ ===
+      'AggDiv0'
+      ? 1
+      : 0;
   };
   SC.Pivot.PlanPivotStatus = function (anchorCol, anchorRow, rows, cols, maxCol, maxRow, maxCells) {
-    if (!(rows > 0 && cols > 0)) return 1;
-    if (
-      !(
-        anchorCol >= 1 &&
-        anchorRow >= 1 &&
-        anchorCol + cols - 1 <= maxCol &&
-        anchorRow + rows - 1 <= maxRow
-      )
-    )
-      return 2;
-    if (rows * cols > maxCells) return 3;
+    var st = SpillPivotKernel.plan_rect_status(
+      pivotRectNat(anchorCol),
+      pivotRectNat(anchorRow),
+      pivotRectNat(rows),
+      pivotRectNat(cols),
+      pivotRectNat(maxCol),
+      pivotRectNat(maxRow),
+      pivotBudgetNat(maxCells),
+    );
+    if (st.$ === 'RectInvalidShape') return 1;
+    if (st.$ === 'RectBoundsOverflow') return 2;
+    if (st.$ === 'RectResourceLimit') return 3;
     return 0;
   };
   SC.Pivot.ClassifyPivotClaim = function (
@@ -10611,9 +11023,17 @@ More comments yet to come...
     hasUserContent,
     isMergedTarget,
   ) {
-    if (isAnchorCell) return 0;
-    if (isForeignOwned || hasUserContent || isMergedTarget) return 2;
-    return isBlank || isOwnedBySamePivot ? 1 : 2;
+    var st = SpillPivotKernel.classify_claim(
+      Boolean(isAnchorCell),
+      Boolean(isBlank),
+      Boolean(isOwnedBySamePivot),
+      Boolean(isForeignOwned),
+      Boolean(hasUserContent),
+      Boolean(isMergedTarget),
+    );
+    if (st.$ === 'ClaimAllowed') return 0;
+    if (st.$ === 'ClaimReclaimable') return 1;
+    return 2;
   };
   SC.Pivot.CellTypeChar = function (sheet, coord) {
     var cell = sheet.cells[coord];
@@ -11074,7 +11494,7 @@ More comments yet to come...
     var anchorCellExisting = sheet.cells[anchor];
     var oldRows = (anchorCellExisting && anchorCellExisting.pivotrows) || 0;
     var oldCols = (anchorCellExisting && anchorCellExisting.pivotcols) || 0;
-    var collision = false;
+    var claims = { $: 'Nil' };
     var key;
     for (key in sheet.cells) {
       var existing = sheet.cells[key];
@@ -11089,12 +11509,10 @@ More comments yet to come...
         a.col + (existing.colspan || 1) > cr.col &&
         a.row < cr.row + rows &&
         a.row + (existing.rowspan || 1) > cr.row;
-      if (inRect || intersects) {
-        collision = true;
-        break;
-      }
+      if (inRect || intersects) claims = pivotPrependClaim(claims, existing, intersects);
     }
-    if (collision) return fail('#PIVOT! (output collides with existing content)');
+    if (SpillPivotKernel.has_claim_collision(claims))
+      return fail('#PIVOT! (output collides with existing content)');
     var r, c;
     for (r = 0; r < oldRows; r++)
       for (c = 0; c < oldCols; c++) {
@@ -17994,41 +18412,30 @@ More comments yet to come...
   FormulaMut.SPILL_MAX_ROW = 65536;
   FormulaMut.SPILL_MAX_CELLS = 1e5;
   FormulaMut.LAMBDA_MAX_DEPTH = 200;
-  FormulaMut.PlanSpillStatus = function (
-    anchorCol,
-    anchorRow,
-    rows,
-    cols,
-    maxCol,
-    maxRow,
-    maxCells,
-  ) {
-    if (!(rows > 0 && cols > 0)) return 1;
-    if (
-      !(
-        anchorCol >= 1 &&
-        anchorRow >= 1 &&
-        anchorCol + cols - 1 <= maxCol &&
-        anchorRow + rows - 1 <= maxRow
-      )
-    )
-      return 2;
-    if (rows * cols > maxCells) return 3;
-    return 0;
-  };
-  FormulaMut.ClassifySpillClaim = function (anchor, blank, owned, foreign, user, merged) {
-    if (anchor) return 0;
-    if (foreign || user || merged) return 2;
-    return blank || owned ? 1 : 2;
-  };
+  FormulaMut.PlanSpillStatus = (ac, ar, r, c, mc, mr, cap) =>
+    SC.Pivot.PlanPivotStatus(ac, ar, r, c, mc, mr, cap);
+  FormulaMut.ClassifySpillClaim = (a, b, s, f, u, m) =>
+    SC.Pivot.ClassifyPivotClaim(a, b, s, f, u, m);
   FormulaMut.ClassifyResizeMembership = function (oldValue, newValue) {
-    return oldValue && newValue ? 0 : !oldValue && newValue ? 1 : oldValue ? 2 : 3;
+    var st = SpillPivotKernel.classify_resize(Boolean(oldValue), Boolean(newValue));
+    if (st.$ === 'ResizeRetained') return 0;
+    if (st.$ === 'ResizeGrown') return 1;
+    if (st.$ === 'ResizeStale') return 2;
+    return 3;
   };
   FormulaMut.KeepUniqueItem = function (index, firstIndex, count, exactlyOnce) {
-    return exactlyOnce ? count === 1 : index === firstIndex;
+    return SpillPivotKernel.keep_unique(
+      pivotCountNat(index),
+      pivotCountNat(firstIndex),
+      pivotCountNat(count),
+      Boolean(exactlyOnce),
+    );
   };
   FormulaMut.StableTieCompare = function (result, indexA, indexB) {
-    return result !== 0 ? result : indexA < indexB ? -1 : indexA > indexB ? 1 : 0;
+    return pivotDecodeTieBreak(
+      SpillPivotKernel.stable_tie(result !== 0, pivotCountNat(indexA), pivotCountNat(indexB)),
+      result,
+    );
   };
   FormulaMut.DoubledAverageRank = function (bestRank, tieCount) {
     return 2 * bestRank + tieCount - 1;
@@ -27627,13 +28034,15 @@ More comments yet to come...
     value: 0,
   };
   FormulaMut.ClassifyFilterMask = function (isError, isTruthy) {
-    if (isError === true) return 2;
-    if (isTruthy === true) return 0;
+    var st = SpillPivotKernel.classify_filter_mask(Boolean(isError), Boolean(isTruthy));
+    if (st.$ === 'FilterErr') return 2;
+    if (st.$ === 'FilterKeep') return 0;
     return 1;
   };
   FormulaMut.ClassifyFilterResult = function (keptCount, hasIfEmpty) {
-    if (keptCount > 0) return 0;
-    if (hasIfEmpty === true) return 1;
+    var st = SpillPivotKernel.classify_filter_result(pivotCountNat(keptCount), Boolean(hasIfEmpty));
+    if (st.$ === 'FilterKept') return 0;
+    if (st.$ === 'FilterIfEmpty') return 1;
     return 2;
   };
   FormulaMut.ArrayShapeFunctions = function (fname, operand, foperand, sheet) {

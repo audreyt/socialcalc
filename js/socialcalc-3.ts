@@ -651,10 +651,14 @@ SC.SpillOwnerForCoord = function (sheet: any, coord: any) {
   return cell && cell.spillowner ? cell.spillowner : coord;
 };
 SC.SpillCommandError = "Cannot change part of a spilled array.";
+// Delegates blocking precedence to SpillPivotKernel.scan_mutation_decision:
+// first covered blocker in sheet iteration order wins; otherwise covered
+// spill/pivot anchors are cleared before the edit proceeds.
 SC.PrepareSpillMutation = function (sheet: any, ranges: any, blockAnchors: any) {
   sheet.pivots = sheet.pivots || {};
   var anchors: any = {},
     pivotAnchors: any = {},
+    coveredCells: any[] = [],
     parsed: any[] = [],
     i: any,
     range: any,
@@ -670,31 +674,30 @@ SC.PrepareSpillMutation = function (sheet: any, ranges: any, blockAnchors: any) 
     cell = sheet.cells[coord];
     if (!cell || cell.readonly) continue;
     cr = SocialCalc.coordToCr(coord);
-    covered = false;
-    for (i = 0; i < parsed.length; i++) {
-      range = parsed[i];
-      if (
-        cr.col >= range.cr1.col &&
-        cr.col <= range.cr2.col &&
-        cr.row >= range.cr1.row &&
-        cr.row <= range.cr2.row
-      ) {
-        covered = true;
-        break;
-      }
-    }
+    covered = parsed.some(
+      (r) =>
+        cr.col >= r.cr1.col && cr.col <= r.cr2.col && cr.row >= r.cr1.row && cr.row <= r.cr2.row,
+    );
     if (!covered) continue;
-    if (cell.spillowner) return SC.SpillCommandError;
-    if (cell.pivotowner) return SC.Pivot.CommandError;
-    if (cell.spillrows || cell.spillcols) {
-      if (blockAnchors) return SC.SpillCommandError;
-      anchors[coord] = cell;
-    }
-    if (cell.pivotrows || cell.pivotcols) {
-      if (blockAnchors) return SC.Pivot.CommandError;
-      pivotAnchors[coord] = cell;
-    }
+    coveredCells.push(cell);
+    if (cell.spillrows || cell.spillcols) anchors[coord] = cell;
+    if (cell.pivotrows || cell.pivotcols) pivotAnchors[coord] = cell;
   }
+  var flags: SpillPivotKernelTypes.List<SpillPivotKernelTypes.MutationFlag> = { $: "Nil" };
+  for (i = coveredCells.length - 1; i >= 0; i--) {
+    var fc = coveredCells[i];
+    var fl: SpillPivotKernelTypes.MutationFlag = {
+      $: "MutationFlag",
+      has_spill_owner: Boolean(fc.spillowner),
+      has_pivot_owner: Boolean(fc.pivotowner),
+      has_spill_anchor: Boolean(fc.spillrows || fc.spillcols),
+      has_pivot_anchor: Boolean(fc.pivotrows || fc.pivotcols),
+    };
+    flags = { $: "Con", head: fl, tail: flags };
+  }
+  var mutDec = SpillPivotKernel.scan_mutation_decision(flags, Boolean(blockAnchors));
+  if (mutDec.$ === "MutSpillErr") return SC.SpillCommandError;
+  if (mutDec.$ === "MutPivotErr") return SC.Pivot.CommandError;
   for (coord in anchors) SocialCalc.ClearSpill(sheet, anchors[coord]);
   for (coord in pivotAnchors) {
     SC.Pivot.ClearPivot(sheet, coord);
@@ -743,7 +746,7 @@ SC.MaterializeSpill = function (sheet: any, coord: any, eresult: any) {
   }
   var oldrows = anchor.spillrows || 0,
     oldcols = anchor.spillcols || 0;
-  var collision = false;
+  var claims: SpillPivotKernelTypes.List<SpillPivotKernelTypes.ClaimInput> = { $: "Nil" };
   for (var key in sheet.cells) {
     var old = sheet.cells[key];
     if (!old || key === coord || old.spillowner === coord) continue;
@@ -757,12 +760,9 @@ SC.MaterializeSpill = function (sheet: any, coord: any, eresult: any) {
       a.col + (old.colspan || 1) > cr.col &&
       a.row < cr.row + av.rows &&
       a.row + (old.rowspan || 1) > cr.row;
-    if (inrect || intersects) {
-      collision = true;
-      break;
-    }
+    if (inrect || intersects) claims = pivotPrependClaim(claims, old, intersects);
   }
-  if (collision) {
+  if (SpillPivotKernel.has_claim_collision(claims)) {
     SC.ClearSpill(sheet, anchor);
     return null;
   }
