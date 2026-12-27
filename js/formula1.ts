@@ -6501,7 +6501,7 @@ FormulaMut.WorkdayNetworkdaysFunctions = function (fname, operand, foperand, she
     var hi = isBack ? startS - 1 : startS + maxSpan;
     var shiftBase = isBack ? startS - maxSpan : startS;
     var shift = shiftBase < 0 ? Math.ceil(-shiftBase / 7) * 7 : 0;
-    if (startS + shift + maxSpan > WORKDAY_NAT_LIMIT) {
+    if (shift > WORKDAY_NAT_LIMIT || startS + shift + maxSpan > WORKDAY_NAT_LIMIT) {
       PushOperand("e#NUM!", 0);
       return;
     }
@@ -6519,7 +6519,7 @@ FormulaMut.WorkdayNetworkdaysFunctions = function (fname, operand, foperand, she
   var netLo = Math.min(startS, secondS);
   var netHi = Math.max(startS, secondS);
   var netShift = netLo < 0 ? Math.ceil(-netLo / 7) * 7 : 0;
-  if (netHi + netShift > WORKDAY_NAT_LIMIT) {
+  if (netShift > WORKDAY_NAT_LIMIT || netHi + netShift > WORKDAY_NAT_LIMIT) {
     PushOperand("e#NUM!", 0);
     return;
   }

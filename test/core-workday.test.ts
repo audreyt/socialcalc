@@ -308,9 +308,39 @@ describe("js/formula1.ts WorkdayKernel host guards and negative-serial shifting"
       ]).type,
     ).toBe("e#NUM!");
     expect(
+      evalDirect(SC, "WORKDAY", [
+        { type: "n", value: -1e17 },
+        { type: "n", value: -1 },
+      ]).type,
+    ).toBe("e#NUM!");
+    expect(
+      evalDirect(SC, "WORKDAY", [
+        { type: "n", value: -9007199254740992 },
+        { type: "n", value: 1 },
+      ]).type,
+    ).toBe("e#NUM!");
+    expect(
+      evalDirect(SC, "WORKDAY", [
+        { type: "n", value: -1e16 },
+        { type: "n", value: 1 },
+      ]).type,
+    ).toBe("e#NUM!");
+    expect(
       evalDirect(SC, "NETWORKDAYS", [
         { type: "n", value: 0 },
         { type: "n", value: natLimit + 1 },
+      ]).type,
+    ).toBe("e#NUM!");
+    expect(
+      evalDirect(SC, "NETWORKDAYS", [
+        { type: "n", value: -1e17 },
+        { type: "n", value: -1e17 },
+      ]).type,
+    ).toBe("e#NUM!");
+    expect(
+      evalDirect(SC, "NETWORKDAYS", [
+        { type: "n", value: -1e16 },
+        { type: "n", value: 0 },
       ]).type,
     ).toBe("e#NUM!");
     expect(
