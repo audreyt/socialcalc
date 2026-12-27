@@ -697,10 +697,8 @@ FormatNumberMut.formatNumberWithFormat = function (
           result += cval + "";
         }
       }
-    } else if (op == scfn.commands.section)
-      break; // end of section
-    else if (op == scfn.commands.comparison)
-      continue; // ignore
+    } else if (op == scfn.commands.section) break; // end of section
+    else if (op == scfn.commands.comparison) continue; // ignore
     else result += "!! Parse error !!";
   }
 

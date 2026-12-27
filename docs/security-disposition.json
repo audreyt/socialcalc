@@ -2,21 +2,26 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema#",
   "description": "Machine-readable disposition of `vp pm audit --level low` findings for the socialcalc devDependency tree. Regenerate by re-running the audit command below after any dependency change.",
   "auditCommand": "vp pm audit --level low",
-  "lastReviewed": "2026-07-26",
+  "lastReviewed": "2026-12-27",
   "scope": "All findings are devDependency-only (build/verification tooling). No advisory package appears in the published npm tarball (see package.json \"files\"); none are reachable from any code shipped to consumers of the socialcalc package.",
   "summary": {
-    "before": { "advisories": 8, "high": 4, "moderate": 3, "low": 1 },
-    "after": { "advisories": 1, "high": 0, "moderate": 1, "low": 0 },
+    "before": { "advisories": 26, "critical": 5, "high": 21, "moderate": 0, "low": 0 },
+    "after": { "advisories": 9, "critical": 0, "high": 0, "moderate": 9, "low": 0 },
     "fixed": [
-      "@babel/core (low, GHSA-4x5r-pxfx-6jf8)",
-      "fast-uri (high, GHSA-v39h-62p7-jpjc)",
-      "fast-uri (high, GHSA-q3j6-qgpj-74h6)",
-      "fast-uri (high, GHSA-v2hh-gcrm-f6hx / CVE-2026-16221)",
-      "qs (moderate, GHSA-q8mj-m7cp-5q26)",
-      "brace-expansion (moderate GHSA-jxxr-4gwj-5jf2 + high GHSA-3jxr-9vmj-r5cp + high GHSA-mh99-v99m-4gvg)",
-      "postcss (high, GHSA-r28c-9q8g-f849)"
+      "vite-plus 0.2.4 -> 1.12.0 (clears vite-plus <=1.0.0 GHSA-587h-7wmj-h5pm, GHSA-5qr3-w62x-jmwx, GHSA-p4f5-76q4-ffq7 and tinypool <=2.1.0 GHSA-5gmw-xhrv-c9v3, GHSA-85c8-ppgw-ccpr)",
+      "vitest & @vitest/coverage-istanbul/@vitest/coverage-v8 4.1.10 -> 5.1.2 (matches vite-plus 1.12.0 bundled Vitest; clears moderate vitest/@vitest/mocker GHSA-82fw-gwwq-j7x9, GHSA-qxg6-89mg-rqv8)",
+      "@stryker-mutator/core & @stryker-mutator/vitest-runner 9.6.1 -> 10.2.0",
+      "cross-spawn override 7.0.6 -> 7.1.2 (clears GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f)",
+      "zod override 4.3.6 -> 4.6.7 (clears GHSA-mrhx-c7xc-m3w5)",
+      "brace-expansion override 5.0.8 -> 5.1.6 (clears GHSA-rgw5-rvv9-x895, GHSA-qhr7-859c-m2p7, GHSA-6j4f-fj2g-mc7p)",
+      "nanoid override 3.3.15 -> 3.3.20 (clears GHSA-28wg-ghj8-5hjv, GHSA-2v37-7h3g-55p8)",
+      "vite override 8.1.4 -> 8.4.6 (clears GHSA-587h-7wmj-h5pm, GHSA-p4f5-76q4-ffq7)",
+      "source-map-js override 1.2.1 -> 1.3.0 (clears GHSA-68fv-2mgg-jv7q)",
+      "ws override 8.21.0 -> 8.23.4 (clears GHSA-37g9-w4hg-h9qr)",
+      "fast-uri override 3.1.4 -> 3.1.9 (clears GHSA-5jgf-p345-68v8, GHSA-f65p-4m7j-42xc, GHSA-fph4-wmhf-6fwf, GHSA-jqff-g426-hqxp, GHSA-7p8r-x3mc-p8w7, GHSA-qw65-cvwx-89v3)",
+      "browserslist override 4.28.2 -> 4.30.0 (clears GHSA-c83g-rgw3-j3cx, GHSA-73wf-gq98-2v4g)"
     ],
-    "fixMethod": "Top-level package.json overrides pin patched releases. Most remain within their real parents' declared ranges: @babel/core 7.29.0->7.29.7 (stryker-mutator/instrumenter allows ~7.29.0/^7.28.6), fast-uri 3.1.0->3.1.4 (ajv allows ^3.0.1), qs 6.15.1->6.15.3 (typed-rest-client allows ^6.14.1), brace-expansion 5.0.7->5.0.8 (remaining minimatch users allow ^5.0.5), and postcss 8.5.17->8.5.18 (Vite/Vite+ parents allow ^8.5.x). The LemmaScript path is the deliberate exception: @ts-morph/common@0.26.1 declares minimatch ^9.0.4, but minimatch 9.0.9 has no patched 9.x release and resolves brace-expansion 2.1.2, for which no patched 2.x exists. The global minimatch override therefore crosses 9.0.9->10.2.5; @ts-morph/common only calls the preserved named `minimatch` export, and minimatch 10's Node floor is compatible with this repo's >=22 floor. Full lsc Dafny generation/check and Lean generation passed with the override. Applied via package.json overrides plus lockfile re-resolution; verified via `vp install --frozen-lockfile` and `vp pm audit` that high is clean and only the dormant uuid moderate remains accepted."
+    "fixMethod": "Upgraded vite-plus (0.2.4 -> 1.12.0), vitest and its coverage providers (4.1.10 -> 5.1.2), and Stryker (9.6.1 -> 10.2.0) via Vite+ package commands, and pinned the remaining vulnerable transitive packages to semver-compatible patched releases via package.json overrides. `vp pm audit --level high` exits 0 (0 high, 0 critical); 9 moderate devDependency-only advisories remain and are documented below."
   },
   "accepted": [
     {
@@ -27,17 +32,83 @@
         "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
         "title": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided",
         "severity": "moderate",
-        "cvss": 7.5,
-        "cwe": ["CWE-787", "CWE-1285"],
         "vulnerableVersions": "<11.1.1",
         "fixedVersion": "11.1.1"
       },
-      "dependencyPath": "socialcalc (devDependency) > lemmascript@0.5.13 > lemmascript-claimcheck@0.2.0 (peer) > claimcheck@0.6.0 > @anthropic-ai/vertex-sdk@0.14.4 > google-auth-library@9.15.1 > gaxios@6.7.1 (requires ^9.0.1) > uuid@9.0.1",
-      "ciReachability": "`lsc` (the lemmascript CLI our scripts call) exposes uuid's vulnerable code only through the separate `lsc claimcheck` subcommand, which forwards to lemmascript-claimcheck's Anthropic Vertex AI backend. This repo's package.json scripts (`verify`, `verify:dafny*`, `verify:lean*`) and .github/workflows/lemmascript.yml invoke only `lsc gen`/`lsc check`/`lsc regen`; `lsc claimcheck` is never invoked by any script or workflow in this repo, and no ANTHROPIC/VERTEX-related call appears in lemmascript's bundled `gen`/`check` code path (verified by string search of node_modules/lemmascript/tools/dist). Effective CI reachability: none — the vulnerable path is present in the tree but dormant.",
-      "whyNotFixed": "No 9.x patch exists; the advisory fix is only available from uuid 11.1.1, a major bump. Its immediate parent, gaxios@6.7.1 (the latest gaxios release compatible with google-auth-library@9.15.1), declares `uuid: \"^9.0.1\"` — a caret range capped below 10.0.0, so 11.1.1 is outside what gaxios itself supports. Checked the whole chain for a compatible upstream bump: google-auth-library's latest (10.9.0) needs gaxios ^7.1.4 (which drops the uuid dependency entirely) and gcp-metadata pinned to 8.1.2; @anthropic-ai/vertex-sdk's latest (0.19.0) needs google-auth-library ^10.2.0; but claimcheck's latest published release (0.6.0, already what we resolve) still pins `@anthropic-ai/vertex-sdk: \"^0.14.4\"`, so there is no current claimcheck release that would pull any of those newer, uuid-free versions in. Forcing uuid to 11.1.1 (or forcing vertex-sdk/google-auth-library/gaxios past their declared ranges) would be an unreviewed breaking upgrade several layers into a dependency graph we do not own, which this remediation pass was told not to force.",
-      "mitigation": "None required today (path is dormant/unreachable). If `lsc claimcheck` is ever adopted in this repo, first re-audit and require lemmascript-claimcheck/claimcheck to have published a release resolving to a uuid-free or patched gaxios chain before wiring it into any script or CI job.",
+      "dependencyPath": "lemmascript@0.5.13 > lemmascript-claimcheck > claimcheck > @anthropic-ai/vertex-sdk > google-auth-library > gcp-metadata > gaxios > uuid",
+      "ciReachability": "Only reachable via the dormant `lsc claimcheck` subcommand; repo scripts and CI invoke only `lsc gen`/`lsc check`/`lsc regen`.",
+      "whyNotFixed": "Major bump (11.1.1) outside gaxios@6.7.1's `^9.0.1` range; upstream claimcheck/vertex-sdk chain still pins the older major.",
       "owner": "socialcalc maintainers (dependency hygiene)",
-      "expiryCondition": "Re-audit when any of: (a) the `claimcheck` package publishes a release bumping @anthropic-ai/vertex-sdk to >=0.19.0 (which pulls a uuid-free gaxios/google-auth-library chain), (b) `lsc claimcheck` becomes part of this repo's scripts/CI, or (c) 90 days have elapsed since lastReviewed, whichever is first."
+      "expiryCondition": "Re-audit on 2027-03-27 (90 days from lastReviewed), or when claimcheck bumps @anthropic-ai/vertex-sdk or `lsc claimcheck` is adopted."
+    },
+    {
+      "package": "minimatch",
+      "resolvedVersion": "10.2.5",
+      "advisory": {
+        "urls": [
+          "https://github.com/advisories/GHSA-g3hv-75wg-m249",
+          "https://github.com/advisories/GHSA-c859-jr93-m5j4"
+        ],
+        "severity": "moderate",
+        "vulnerableVersions": ">=7.0.0 <11.0.1",
+        "fixedVersion": "11.0.1"
+      },
+      "dependencyPath": "@stryker-mutator/core > minimatch; lemmascript > ts-morph > @ts-morph/common > minimatch",
+      "ciReachability": "Build/verification CLI globs over repo-controlled file paths only; never evaluates untrusted user glob input.",
+      "whyNotFixed": "11.0.1 is a major bump across both @stryker-mutator/core (~10.2.4) and @ts-morph/common; deferred outside this high/critical remediation.",
+      "owner": "socialcalc maintainers (dependency hygiene)",
+      "expiryCondition": "Re-audit on 2027-03-27 or on next Stryker / LemmaScript upgrade."
+    },
+    {
+      "package": "qs",
+      "resolvedVersion": "6.15.3",
+      "advisory": {
+        "urls": [
+          "https://github.com/advisories/GHSA-x5fp-wj9c-mxmx",
+          "https://github.com/advisories/GHSA-4mjr-xmp4-gh2g",
+          "https://github.com/advisories/GHSA-6pq8-jhm2-2vcw"
+        ],
+        "severity": "moderate",
+        "vulnerableVersions": ">=6.14.2 <=6.15.3",
+        "fixedVersion": "6.15.4+"
+      },
+      "dependencyPath": "@stryker-mutator/core > typed-rest-client > qs",
+      "ciReachability": "Transitive inside Stryker's dashboard reporter HTTP client; not exercised by local or CI mutation gates (no untrusted query strings parsed).",
+      "whyNotFixed": "Moderate-only finding kept deferred to keep the release override set minimal; clearable via qs override (>=6.17.2) in a follow-up hygiene PR.",
+      "owner": "socialcalc maintainers (dependency hygiene)",
+      "expiryCondition": "Re-audit on 2027-03-27 or on next Stryker upgrade."
+    },
+    {
+      "package": "semver",
+      "resolvedVersion": "7.7.4",
+      "advisory": {
+        "url": "https://github.com/advisories/GHSA-rfgr-cjwv-66j6",
+        "title": "node-semver has Regular Expression Denial of Service (ReDoS) in range parsing",
+        "severity": "moderate",
+        "vulnerableVersions": ">=7.0.0 <7.8.6",
+        "fixedVersion": "7.8.6"
+      },
+      "dependencyPath": "@stryker-mutator/core > semver; @stryker-mutator/vitest-runner > semver; istanbul-lib-instrument > @babel/core > semver",
+      "ciReachability": "Only compares locally installed package versions (Node/Vitest/Babel); never parses untrusted range strings.",
+      "whyNotFixed": "Moderate-only finding deferred to keep the release override set minimal; clearable via semver override (7.8.6) in a follow-up hygiene PR.",
+      "owner": "socialcalc maintainers (dependency hygiene)",
+      "expiryCondition": "Re-audit on 2027-03-27 or on next Stryker / Babel upgrade."
+    },
+    {
+      "package": "postcss",
+      "resolvedVersion": "8.5.18",
+      "advisory": {
+        "url": "https://github.com/advisories/GHSA-fxqj-rqcc-2cmp",
+        "title": "PostCSS: attacker-controlled sourceMappingURL reads arbitrary .map files when `from` is unset",
+        "severity": "moderate",
+        "vulnerableVersions": "<=8.5.22",
+        "fixedVersion": "8.5.23+"
+      },
+      "dependencyPath": "vite-plus / vitest / @vitest/coverage-v8 > @vitest/mocker > @voidzero-dev/vite-plus-core > postcss",
+      "ciReachability": "Processes only repo-authored `css/socialcalc.css` during builds; never processes untrusted CSS input.",
+      "whyNotFixed": "Moderate-only finding deferred to keep the release override set minimal; clearable via postcss override (8.5.35) in a follow-up hygiene PR.",
+      "owner": "socialcalc maintainers (dependency hygiene)",
+      "expiryCondition": "Re-audit on 2027-03-27 or on next Vite+ / Vitest upgrade."
     }
   ]
 }

@@ -1645,11 +1645,9 @@ TableEditorSC.EditorMouseUnregister = function (editor: any) {
 
 /** @param {any} event */
 TableEditorSC.StopPropagation = function (event: any) {
-  if (event.stopPropagation)
-    event.stopPropagation(); // DOM Level 2
+  if (event.stopPropagation) event.stopPropagation(); // DOM Level 2
   else event.cancelBubble = true; // IE 5+
-  if (event.preventDefault)
-    event.preventDefault(); // DOM Level 2
+  if (event.preventDefault) event.preventDefault(); // DOM Level 2
   else event.returnValue = false; // IE 5+
 };
 
@@ -5140,7 +5138,7 @@ TableEditorSC.SegmentDivHit = function (segtable: any, divWithMouseHit: any, x: 
   var top = divWithMouseHit.offsetTop;
   var v = 0;
   var table = segtable;
-  var quadrant = "";
+  var _quadrant = "";
   var len = Math.sqrt(
     Math.pow(x - left - (width / 2.0 - 0.5), 2) + Math.pow(y - top - (height / 2.0 - 0.5), 2),
   );
@@ -5173,7 +5171,7 @@ TableEditorSC.SegmentDivHit = function (segtable: any, divWithMouseHit: any, x: 
   while (true) {
     if (x >= left && x < left + width / 2 && y >= top && y < top + height / 2) {
       // upper left
-      quadrant += "1";
+      _quadrant += "1";
       v = table[0];
       if (typeof v == "number") {
         break;
@@ -5185,7 +5183,7 @@ TableEditorSC.SegmentDivHit = function (segtable: any, divWithMouseHit: any, x: 
     }
     if (x >= left + width / 2 && x < left + width && y >= top && y < top + height / 2) {
       // upper right
-      quadrant += "2";
+      _quadrant += "2";
       v = table[1];
       if (typeof v == "number") {
         break;
@@ -5198,7 +5196,7 @@ TableEditorSC.SegmentDivHit = function (segtable: any, divWithMouseHit: any, x: 
     }
     if (x >= left + width / 2 && x < left + width && y >= top + height / 2 && y < top + height) {
       // bottom right
-      quadrant += "3";
+      _quadrant += "3";
       v = table[2];
       if (typeof v == "number") {
         break;
@@ -5212,7 +5210,7 @@ TableEditorSC.SegmentDivHit = function (segtable: any, divWithMouseHit: any, x: 
     }
     if (x >= left && x < left + width / 2 && y >= top + height / 2 && y < top + height) {
       // bottom right
-      quadrant += "4";
+      _quadrant += "4";
       v = table[3];
       if (typeof v == "number") {
         break;
@@ -5481,8 +5479,7 @@ TableEditorSC.CellHandlesMouseMove = function (e: any) {
       result.coord = TableEditorSC.crToCoord(crend.col, crend.row);
       if (result.coord != mouseinfo.mouselastcoord) {
         editor.MoveECell(result.coord);
-        if (!cellhandles.filltype)
-          editor.RangeRemove(); // no fill type
+        if (!cellhandles.filltype) editor.RangeRemove(); // no fill type
         else {
           c = editor.range2.right - editor.range2.left + crend.col;
           r = editor.range2.bottom - editor.range2.top + crend.row;

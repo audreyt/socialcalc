@@ -1,7 +1,6 @@
 import { expect, test, vi } from "vite-plus/test";
 
 import {
-  installBrowserShim,
   loadSocialCalc,
   recalcSheet,
   scheduleCommands,
@@ -858,8 +857,3 @@ test("BuildReplaceCommand handles null formula and null datavalue without throwi
     SC.SpreadsheetControlBuildReplaceCommand(cell2, "A1", regex, "y", false, false),
   ).toBeNull();
 });
-
-// installBrowserShim import used indirectly by loadSocialCalc({browser:true})
-// in helper module; referenced here only to satisfy static-import linting
-// for the re-export path exercised above.
-void installBrowserShim;

@@ -52,7 +52,7 @@ export default defineConfig({
     ],
   },
   lint: {
-    ignorePatterns: ["dist/**", "js/*.generated.js"],
+    ignorePatterns: ["dist/**", "dev/**", "js/*.generated.js"],
     options: {
       denyWarnings: true,
       typeAware: true,

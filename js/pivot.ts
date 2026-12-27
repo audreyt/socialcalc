@@ -126,18 +126,16 @@ function pivotRectArgs(
   if (!(Number.isInteger(rows) && rows > 0 && Number.isInteger(cols) && cols > 0)) {
     return [0, 0, 0, 0, 0, 0, 0];
   }
-  if (
-    !(
-      Number.isInteger(ac) &&
-      ac >= 1 &&
-      Number.isInteger(ar) &&
-      ar >= 1 &&
-      Number.isInteger(mc) &&
-      Number.isInteger(mr) &&
-      ac + cols - 1 <= mc &&
-      ar + rows - 1 <= mr
-    )
-  ) {
+  if (!(
+    Number.isInteger(ac) &&
+    ac >= 1 &&
+    Number.isInteger(ar) &&
+    ar >= 1 &&
+    Number.isInteger(mc) &&
+    Number.isInteger(mr) &&
+    ac + cols - 1 <= mc &&
+    ar + rows - 1 <= mr
+  )) {
     return [0, 1, 1, 1, 1, 1, 1];
   }
   var budgetOk = Number.isFinite(cap) ? rows * cols <= cap : cap === Infinity;

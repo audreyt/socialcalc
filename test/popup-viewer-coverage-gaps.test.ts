@@ -129,8 +129,7 @@ test("Gaps: GetValue unknown control alerts and returns null", async () => {
   const SC = await fresh();
   // GetValue returns null after alert for unknown control.
   expect(() => {
-    const v = SC.Popup.GetValue("unknown-pv");
-    void v;
+    SC.Popup.GetValue("unknown-pv");
   }).not.toThrow();
 });
 
@@ -1073,7 +1072,6 @@ test("Gaps: Viewer SpreadsheetViewerCreateSheetHTML with empty sheet", async () 
   viewer.sheet.ParseSheetSave("version:1.5\ncell:A1:t:aaa\nsheet:c:1:r:1\n");
   const html = SC.SpreadsheetViewerCreateSheetHTML(viewer);
   expect(typeof html).toBe("string");
-  void html;
 });
 
 // -----------------------------------------------------------------------------

@@ -3799,7 +3799,7 @@ FormulaMut.DSeriesFunctions = function (fname, operand, foperand, sheet) {
   var resulttypesum = "";
   var count = 0;
   var counta = 0;
-  var countblank = 0;
+  var _countblank = 0;
   var countmatches = 0;
   var product = 1;
   var maxval;
@@ -3895,7 +3895,7 @@ FormulaMut.DSeriesFunctions = function (fname, operand, foperand, sheet) {
     countmatches += 1;
     if (t == "n") count += 1;
     if (t != "b") counta += 1;
-    if (t == "b") countblank += 1;
+    if (t == "b") _countblank += 1;
 
     if (t == "n") {
       v1 = value1.value - 0; // get it as a number
@@ -10367,7 +10367,7 @@ FormulaMut.IoFunctions = function (fname, operand, foperand, sheet, coord) {
       var validParameterType = false;
 
       //        IF type = number && wanted type == number || type = text && wanted type == text THEN
-      //                  1 - number   2 - text
+      //                  1 - number   2 - text
       if (
         (parameterType.charAt(0) == "n" && (wantedType & 1) != 0) ||
         (parameterType.charAt(0) == "t" && (wantedType & 2) != 0)

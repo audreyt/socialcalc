@@ -274,13 +274,11 @@ test.describe("print setup and @media print CSS", () => {
     await createControl(page);
 
     await page.evaluate(() => {
-      const s = window.__scControls["SocialCalc-"];
       const areaEle = document.getElementById("SocialCalc-print-area") as HTMLInputElement;
       const scaleEle = document.getElementById("SocialCalc-print-scale") as HTMLInputElement;
       areaEle.value = "A1:C10";
       scaleEle.value = "75";
       window.SocialCalc.ApplyPrintSetup();
-      void s;
     });
 
     await waitFor(

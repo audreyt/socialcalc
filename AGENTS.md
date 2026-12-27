@@ -580,7 +580,7 @@ Facade oracle mapping:
 - lambda scope: shipping `Formula.ClassifyArity`, `Formula.ResolveScopeIndex`,
   `Formula.RecursionStatus`, `Formula.ShapesMatch`, `Formula.IsValidRectShape`,
   and the `Formula.LAMBDA_MAX_DEPTH` constant. `test/lemma-lambda-scope-
-facade.test.ts` cross-checks every function against its shipping
+  facade.test.ts` cross-checks every function against its shipping
   counterpart, plus live `LET`/`LAMBDA`/`MAKEARRAY` formula smoke tests.
 
 ## Mutation testing

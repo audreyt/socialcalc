@@ -68,10 +68,6 @@ test("PPMT/IPMT: Excel documented example (10%/12 rate, 36 periods, pv 8000)", a
 
 test("PPMT/IPMT: sum across every period equals PMT for the same annuity", async () => {
   const { SC, sheet } = await buildSheet([]);
-  const pmt = SC.Formula.InterestFunctions
-    ? null // placeholder, computed via sheet below
-    : null;
-  void pmt;
   await scheduleCommands(SC, sheet, ["set Z1 formula PMT(0.08,10,-5000)"], true, 4000);
   await recalcSheet(SC, sheet, 4000);
   const expectedPmt = (sheet.GetAssuredCell("Z1") as Cell).datavalue;

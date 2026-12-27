@@ -299,7 +299,6 @@ export function installUiShim(): void {
   }
 
   if (!bodyProto.__uiShimInstalled) {
-    const innerDesc = Object.getOwnPropertyDescriptor(bodyProto, "innerHTML");
     // The shim stores innerHTML directly as instance property.
     // We redefine the accessor on the prototype so sets parse HTML.
     Object.defineProperty(bodyProto, "innerHTML", {
@@ -371,8 +370,6 @@ export function installUiShim(): void {
       this.__listeners[type].push(fn);
       return origAdd?.call(this, type, fn);
     };
-    // Suppress spurious argument by accepting them.
-    void innerDesc;
   }
 
   const win: any = (globalThis as any).window;

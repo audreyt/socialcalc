@@ -954,7 +954,7 @@ Chart.RenderScatter = function (
   plotW: number,
   plotH: number,
   domain: ChartAxisDomain,
-  esc: EscapeFn,
+  _esc: EscapeFn,
 ): void {
   const xValues = data.xValues;
   let hasX = false,
@@ -990,7 +990,7 @@ Chart.RenderScatter = function (
       parts.push('<circle cx="' + x + '" cy="' + y + '" r="3" fill="' + color + '"/>');
     }
   }
-  void esc; // reserved for future point-label rendering; kept in the signature for symmetry
+  // _esc reserved for future point-label rendering; kept in the signature for symmetry
 };
 
 Chart.RenderPie = function (
@@ -998,7 +998,7 @@ Chart.RenderPie = function (
   data: ChartSourceData,
   plotW: number,
   plotH: number,
-  esc: EscapeFn,
+  _esc: EscapeFn,
 ): void {
   // RenderChartSVG returns early on seriesCount === 0, so series[0] is always present.
   const values = data.series[0]!;
@@ -1049,7 +1049,7 @@ Chart.RenderPie = function (
     }
     angle = endAngle;
   }
-  void esc; // reserved for future slice-label rendering; kept in the signature for symmetry
+  // _esc reserved for future slice-label rendering; kept in the signature for symmetry
 };
 
 // *************************************

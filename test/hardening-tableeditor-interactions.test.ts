@@ -179,7 +179,12 @@ test("ScheduleRender schedules a timer; DoRenderStep runs synchronously and sche
   primeGridLayout(editor);
 
   editor.ScheduleRender();
+  const firstTimer = editor.timeout;
+  expect(firstTimer).not.toBeNull();
+  // Re-scheduling clears the pending timer and replaces it with a new one.
+  editor.ScheduleRender();
   expect(editor.timeout).not.toBeNull();
+  expect(editor.timeout).not.toBe(firstTimer);
 
   let renderSheetCalled = false;
   const origRenderSheet = editor.EditorRenderSheet.bind(editor);

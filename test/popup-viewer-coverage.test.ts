@@ -144,7 +144,7 @@ test("Popup top-level: SetValue/GetValue/SetDisabled/Initialize error branches",
 
 test("Popup SetValue fires changedcallback", async () => {
   const SC = await fresh();
-  const { mount } = mountHost("cb-popup", "span");
+  mountHost("cb-popup", "span");
   let captured: any = null;
   SC.Popup.Create("List", "cb-popup", {
     title: "t",
@@ -162,7 +162,6 @@ test("Popup SetValue fires changedcallback", async () => {
   });
   SC.Popup.SetValue("cb-popup", "a");
   expect(captured).toEqual({ id: "cb-popup", newvalue: "a" });
-  void mount;
 });
 
 test("Popup SetDisabled hides current open popup", async () => {
@@ -282,11 +281,9 @@ test("Popup List: MakeList with value-highlighted option", async () => {
   });
   // value="a" — MakeList should highlight entry a with background color.
   SC.Popup.CClick("match-list");
-  const html = SC.Popup.Controls["match-list"].data.listdiv?.innerHTML || "";
   // Just ensure the data is populated without asserting on exact HTML.
   expect(SC.Popup.Controls["match-list"].data.ncols).toBeGreaterThanOrEqual(1);
   SC.Popup.Close();
-  void html;
 });
 
 test("Popup List: CustomToList round-trip with ensureWithin", async () => {
@@ -352,7 +349,6 @@ test("Popup List: MouseMove highlights cell; no-listdiv early return", async () 
     ],
   });
   SC.Popup.CClick("mm-list");
-  const data = SC.Popup.Controls["mm-list"].data;
   // listdiv.firstChild is the inner <div>, whose firstChild is the table.
   // Invoke MouseMove with a synthetic child div so the highlight code runs.
   const dummy = document.createElement("div");
@@ -363,7 +359,6 @@ test("Popup List: MouseMove highlights cell; no-listdiv early return", async () 
   const data2 = SC.Popup.Controls["mm-list"].data;
   data2.listdiv = null;
   expect(() => SC.Popup.Types.List.MouseMove("mm-list", dummy)).not.toThrow();
-  void data;
 });
 
 // -----------------------------------------------------------------------------

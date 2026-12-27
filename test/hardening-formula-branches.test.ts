@@ -514,7 +514,7 @@ test("TestCriteria: wildcard matching, ~-escaped literal wildcards mixed with re
 });
 
 test("DGET returns #NUM! for multiple matches and #VALUE! for zero matches", async () => {
-  const { getDV, getVT } = await buildSheet([
+  const { getVT } = await buildSheet([
     "set A1 text t Name",
     "set B1 text t Val",
     "set A2 text t x",
@@ -530,7 +530,6 @@ test("DGET returns #NUM! for multiple matches and #VALUE! for zero matches", asy
   ]);
   expect(getVT("E1")).toBe("e#NUM!"); // two rows match "x"
   expect(getVT("G1")).toBe("e#VALUE!"); // no rows match "nomatch"
-  void getDV; // getDV unused in this scenario but kept for parity with buildSheet's contract
 });
 
 test("VLOOKUP: an exact-match miss is #N/A, an out-of-range result column is #REF!", async () => {
@@ -547,7 +546,7 @@ test("VLOOKUP: an exact-match miss is #N/A, an out-of-range result column is #RE
 });
 
 test("INDEX with rownum 0 or colnum 0 returns the whole column/row as a range, not an error", async () => {
-  const { getDV, getVT } = await buildSheet([
+  const { getDV } = await buildSheet([
     "set A1 value n 1",
     "set B1 value n 2",
     "set A2 value n 3",
@@ -557,7 +556,6 @@ test("INDEX with rownum 0 or colnum 0 returns the whole column/row as a range, n
   ]);
   expect(getDV("C1")).toBe(6);
   expect(getDV("C2")).toBe(7);
-  void getVT;
 });
 
 test("sheet cache: FindInSheetCache is case-insensitive via NormalizeSheetName, and a miss sets waitingForLoading", async () => {

@@ -798,7 +798,7 @@ describe("Real clipboard/save command transaction integration (undo/spill/readon
   test("a spilled-formula target is protected: pasted HTML never overwrites a live spill member", async () => {
     withDOMParser();
     const SC = await loadSocialCalc({ browser: true });
-    const { editor, sheet } = newControl(SC);
+    const { sheet } = newControl(SC);
     await scheduleCommands(SC, sheet, [
       "set A1 formula UNIQUE(C1:C2)",
       "set C1 value n 1",
@@ -814,7 +814,6 @@ describe("Real clipboard/save command transaction integration (undo/spill/readon
     ]);
     await recalcSheet(SC, sheet);
     expect(sheet.cells.A2?.datavalue).not.toBe("intrude");
-    void editor;
   });
 
   test("a readonly target cell is protected: the paste command's readonly guard skips it", async () => {

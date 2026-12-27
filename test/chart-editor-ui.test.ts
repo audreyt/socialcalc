@@ -581,9 +581,7 @@ test("OpenChartDialog (create) builds a real form prefilled from the active cell
   const dialog = SC.Chart.OpenChartDialog(editor);
   expect(dialog).toBeDefined();
   expect(dialog.className).toBe("sc-chart-dialog-overlay");
-  const inputs = dialog.querySelectorAll?.("input") ?? dialog.childNodes;
   expect(dialog.parentNode).toBe(editor.toplevel);
-  void inputs;
 });
 
 test("SubmitChartDialog (create path) issues a chart create command via the editor pipeline", async () => {

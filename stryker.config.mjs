@@ -305,7 +305,10 @@ export default {
   tempDirName: ".stryker-tmp",
 
   logLevel: "info",
-  fileLogLevel: "trace",
+  // @stryker-mutator/vitest-runner serializes `this.ctx.config` with
+  // JSON.stringify at debug/trace level, which crashes under Vitest 5.1.2's
+  // circular resolvedProjects[0].viteConfig.test reference.
+  fileLogLevel: "info",
 
   ignorePatterns: ["node_modules", "dist", "coverage", "reports", ".stryker-tmp", "images", ".git"],
 };

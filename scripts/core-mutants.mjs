@@ -190,7 +190,7 @@ function parseKernel(src) {
   const skip = new Set();
 
   // Pass 1: data types, sibling constructors, and non-expression blocks.
-  for (let i = 0; i < lines.length; ) {
+  for (let i = 0; i < lines.length;) {
     const trimmed = stripComment(lines[i]).code.trim();
     const ind = indentOf(lines[i]);
     if (!trimmed || trimmed.startsWith("import ")) {

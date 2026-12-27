@@ -785,10 +785,7 @@ test("SetDragAutoRepeat: colheader/colfooter + callback direction branches", asy
   }
 
   // With a repeatcallback
-  ar.repeatcallback = (coord: string, dir: string) => {
-    void coord;
-    void dir;
-  };
+  ar.repeatcallback = (_coord: string, _dir: string) => {};
   ar.mouseinfo = { row: 3, col: 1, rowheader: true, distance: 10 };
   {
     SC.SetDragAutoRepeat(editor, { row: 5, col: 1, rowheader: true, distance: 10 });
@@ -820,10 +817,7 @@ test("DragAutoRepeat: rowfooter, colheader, colfooter, all direction branches", 
 
   // rowfooter → direction "right" (line 6954-6955)
   ar.mouseinfo = { rowheader: false, rowfooter: true, colheader: false, colfooter: false };
-  ar.repeatcallback = (coord: string, dir: string) => {
-    void coord;
-    void dir;
-  };
+  ar.repeatcallback = (_coord: string, _dir: string) => {};
   {
     SC.DragAutoRepeat();
   }
@@ -2399,9 +2393,7 @@ test("ctrlkeyFunction: recalcFunction + ctrl-c/ctrl-v/ctrl-s branches", async ()
   }
 
   // Ctrl-S with edit: prefix — CtrlSEditor branch (line 5718)
-  SC.CtrlSEditor = (cmd: string) => {
-    void cmd;
-  };
+  SC.CtrlSEditor = (_cmd: string) => {};
   (globalThis as any).prompt = (_m: string, _d: string) => "edit:foo";
   captured = null;
   (globalThis as any).setTimeout = captureST;

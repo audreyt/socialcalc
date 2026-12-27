@@ -182,7 +182,7 @@ closures, and callable named lambdas:
   one or more same-shaped arrays/ranges, producing a result of the same
   shape.
 - `REDUCE(initial_value, array, lambda)` accumulates `lambda(accumulator,
-value)` left-to-right/top-to-bottom over `array`, starting from
+  value)` left-to-right/top-to-bottom over `array`, starting from
   `initial_value`, and returns the final accumulator.
 - `SCAN(initial_value, array, lambda)` is `REDUCE` but returns every
   intermediate accumulator as an array the same shape as `array`, instead of
@@ -469,13 +469,14 @@ around the named policies, not a proof of the full DOM or command system.
 
 Total: **50 Dafny verification conditions**. The complete lookup table row scan
 remains runtime-tested.
-| Facade | Verified surface | Dafny VCs |
+
+| Facade                   | Verified surface                                                   | Dafny VCs |
 | ------------------------ | ------------------------------------------------------------------ | --------: |
-| `lemma/a1.ts` | A1 clamp/coordinate algebra, absolute references, overflow `#REF!` | 26 |
-| `lemma/eval-ops.ts` | `/` and `&` type/error propagation | 4 |
-| `lemma/lookup-result.ts` | exact-before-wildcard-before-miss lookup precedence | 3 |
-| `lemma/spill.ts` | dynamic-array spill rectangle/claim/resize/UNIQUE/SORT policies | 15 |
-| `lemma/condfmt.ts` | conditional-formatting rule match and ordered stop/precedence | 8 |
+| `lemma/a1.ts`            | A1 clamp/coordinate algebra, absolute references, overflow `#REF!` |        26 |
+| `lemma/eval-ops.ts`      | `/` and `&` type/error propagation                                 |         4 |
+| `lemma/lookup-result.ts` | exact-before-wildcard-before-miss lookup precedence                |         3 |
+| `lemma/spill.ts`         | dynamic-array spill rectangle/claim/resize/UNIQUE/SORT policies    |        15 |
+| `lemma/condfmt.ts`       | conditional-formatting rule match and ordered stop/precedence      |         8 |
 
 Total: **56 Dafny verification conditions**. The complete lookup table row
 scan and rule-scanning/formula-evaluation runtime remain runtime-tested.
