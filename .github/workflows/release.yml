@@ -187,7 +187,11 @@ jobs:
           echo "caaa98356098c85dc0fcbbd28e1ec66f39eb6551829972b752ff20e1286b646b  $LEAN_ARCHIVE" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/lean"
           tar --zstd -xf "$LEAN_ARCHIVE" -C "$RUNNER_TEMP/lean"
-          echo "$RUNNER_TEMP/lean/lean-4.34.0-linux/bin" >> "$GITHUB_PATH"
+          # BendTT needs lean and leanc. Lean's bundled clang lacks the
+          # host C headers needed by b2r's native comparison.
+          lean_bin="$RUNNER_TEMP/lean/lean-4.34.0-linux/bin"
+          ln -s "$lean_bin/lean" "$lean_bin/leanc" "$RUNNER_TEMP/lean/"
+          echo "$RUNNER_TEMP/lean" >> "$GITHUB_PATH"
 
       - name: Install Bend 2.0.41
         run: |
