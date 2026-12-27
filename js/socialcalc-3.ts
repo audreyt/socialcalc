@@ -9828,9 +9828,6 @@ SC.HtmlTable = {};
     return typeof html === "string" && /<table[\s>]/i.test(html);
   };
 
-  var SAFE_COLOR_RE =
-    /^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)|rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(?:0|1|0?\.\d+)\s*\)|[a-zA-Z]{3,20})$/;
-
   /**
    * Extracts a fixed allowlist of style properties (bold/italic/alignment/
    * text color/background color) out of a raw `style="..."` attribute
@@ -9844,6 +9841,9 @@ SC.HtmlTable = {};
   HT.ExtractSafeStyle = function (styleAttrText: any) {
     var result: any = { bold: false, italic: false, align: null, color: null, bgcolor: null };
     if (typeof styleAttrText !== "string" || !styleAttrText) return result;
+    // Function-local so Stryker tracks this regex perTest, not static.
+    var SAFE_COLOR_RE =
+      /^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)|rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(?:0|1|0?\.\d+)\s*\)|[a-zA-Z]{3,20})$/;
     var declarations = styleAttrText.split(";");
     for (var i = 0; i < declarations.length; i++) {
       var decl = declarations[i];
@@ -9873,23 +9873,6 @@ SC.HtmlTable = {};
     return result;
   };
 
-  var SKIP_TEXT_TAGS: any = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1 };
-  var BLOCK_TEXT_TAGS: any = {
-    P: 1,
-    DIV: 1,
-    TR: 1,
-    TABLE: 1,
-    LI: 1,
-    UL: 1,
-    OL: 1,
-    H1: 1,
-    H2: 1,
-    H3: 1,
-    H4: 1,
-    H5: 1,
-    H6: 1,
-  };
-
   /**
    * Plain-text extraction from a parsed cell element: walks child nodes
    * (never reads `.textContent`/`.innerHTML` directly, so it works
@@ -9900,6 +9883,23 @@ SC.HtmlTable = {};
    * @param {any} el
    */
   HT.ExtractCellText = function (el: any) {
+    // Function-local (outside walk) so Stryker tracks tables perTest, not static.
+    var SKIP_TEXT_TAGS: any = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1 };
+    var BLOCK_TEXT_TAGS: any = {
+      P: 1,
+      DIV: 1,
+      TR: 1,
+      TABLE: 1,
+      LI: 1,
+      UL: 1,
+      OL: 1,
+      H1: 1,
+      H2: 1,
+      H3: 1,
+      H4: 1,
+      H5: 1,
+      H6: 1,
+    };
     var parts: string[] = [];
     var walk = function (node: any) {
       if (!node) return;

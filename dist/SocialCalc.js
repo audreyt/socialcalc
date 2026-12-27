@@ -8641,8 +8641,6 @@ More comments yet to come...
     HT.LooksLikeHtmlTable = function (html) {
       return typeof html === 'string' && /<table[\s>]/i.test(html);
     };
-    var SAFE_COLOR_RE =
-      /^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)|rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(?:0|1|0?\.\d+)\s*\)|[a-zA-Z]{3,20})$/;
     HT.ExtractSafeStyle = function (styleAttrText) {
       var result = {
         bold: false,
@@ -8652,6 +8650,8 @@ More comments yet to come...
         bgcolor: null,
       };
       if (typeof styleAttrText !== 'string' || !styleAttrText) return result;
+      var SAFE_COLOR_RE =
+        /^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)|rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*(?:0|1|0?\.\d+)\s*\)|[a-zA-Z]{3,20})$/;
       var declarations = styleAttrText.split(';');
       for (var i = 0; i < declarations.length; i++) {
         var decl = declarations[i];
@@ -8680,28 +8680,28 @@ More comments yet to come...
       }
       return result;
     };
-    var SKIP_TEXT_TAGS = {
-      SCRIPT: 1,
-      STYLE: 1,
-      NOSCRIPT: 1,
-      TEMPLATE: 1,
-    };
-    var BLOCK_TEXT_TAGS = {
-      P: 1,
-      DIV: 1,
-      TR: 1,
-      TABLE: 1,
-      LI: 1,
-      UL: 1,
-      OL: 1,
-      H1: 1,
-      H2: 1,
-      H3: 1,
-      H4: 1,
-      H5: 1,
-      H6: 1,
-    };
     HT.ExtractCellText = function (el) {
+      var SKIP_TEXT_TAGS = {
+        SCRIPT: 1,
+        STYLE: 1,
+        NOSCRIPT: 1,
+        TEMPLATE: 1,
+      };
+      var BLOCK_TEXT_TAGS = {
+        P: 1,
+        DIV: 1,
+        TR: 1,
+        TABLE: 1,
+        LI: 1,
+        UL: 1,
+        OL: 1,
+        H1: 1,
+        H2: 1,
+        H3: 1,
+        H4: 1,
+        H5: 1,
+        H6: 1,
+      };
       var parts = [];
       var walk = function (node) {
         if (!node) return;
