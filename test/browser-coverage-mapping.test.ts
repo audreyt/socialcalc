@@ -228,9 +228,9 @@ function findStatementAtLine(
 
 const mappingDescribe = mappingTestEnabled ? describe : describe.skip;
 mappingDescribe("Chromium Playwright V8 → Istanbul → js/*.ts mapping (focused tooling)", () => {
-  test("FitToEditTable has a unit baseline for the browser merge delta", () => {
+  test("FitToEditTable has a unit baseline for the browser merge delta", ({ skip }) => {
     if (!chromiumAvailable()) {
-      test.skip("Chromium is unavailable");
+      skip("Chromium is unavailable");
       return;
     }
     if (!existsSync(unitFinalPath)) {
@@ -248,9 +248,11 @@ mappingDescribe("Chromium Playwright V8 → Istanbul → js/*.ts mapping (focuse
     ).toBeGreaterThan(0);
   });
 
-  test("real Chromium coverage soundly remaps to the correct TS source line and raises the merged hit count", async () => {
+  test("real Chromium coverage soundly remaps to the correct TS source line and raises the merged hit count", async ({
+    skip,
+  }) => {
     if (!chromiumAvailable()) {
-      test.skip("Chromium is unavailable");
+      skip("Chromium is unavailable");
       return;
     }
     const ctx = await browser!.newContext();

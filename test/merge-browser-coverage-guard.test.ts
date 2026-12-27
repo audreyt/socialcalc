@@ -128,9 +128,11 @@ afterEach(() => {
 const guardDescribe = guardTestEnabled ? describe : describe.skip;
 
 guardDescribe("scripts/merge-browser-coverage.mjs: fail-open guards (focused tooling)", () => {
-  test("malformed JSON in a browser-coverage file fails the merge immediately, naming the file, before any report is produced", () => {
+  test("malformed JSON in a browser-coverage file fails the merge immediately, naming the file, before any report is produced", ({
+    skip,
+  }) => {
     if (!unitCoverageAvailable()) {
-      test.skip("coverage/coverage-final.json is unavailable");
+      skip("coverage/coverage-final.json is unavailable");
       return;
     }
     writeFileSync(join(tempDir!, "malformed-guard-fixture.json"), "{ not valid json", "utf8");
@@ -152,9 +154,11 @@ guardDescribe("scripts/merge-browser-coverage.mjs: fail-open guards (focused too
     );
   });
 
-  test("a browser-coverage file whose only entry executed zero real V8 ranges fails the merge instead of silently reporting unit-only coverage as a merged result", () => {
+  test("a browser-coverage file whose only entry executed zero real V8 ranges fails the merge instead of silently reporting unit-only coverage as a merged result", ({
+    skip,
+  }) => {
     if (!unitCoverageAvailable()) {
-      test.skip("coverage/coverage-final.json is unavailable");
+      skip("coverage/coverage-final.json is unavailable");
       return;
     }
     const bundleCode = readFileSync(bundlePath, "utf8");
@@ -191,9 +195,11 @@ guardDescribe("scripts/merge-browser-coverage.mjs: fail-open guards (focused too
     );
   });
 
-  test('a browser-coverage entry for the bundle URL with no "source" field fails the merge instead of silently trusting unverifiable V8 ranges', () => {
+  test('a browser-coverage entry for the bundle URL with no "source" field fails the merge instead of silently trusting unverifiable V8 ranges', ({
+    skip,
+  }) => {
     if (!unitCoverageAvailable()) {
-      test.skip("coverage/coverage-final.json is unavailable");
+      skip("coverage/coverage-final.json is unavailable");
       return;
     }
     // A truncated/forged collector payload — or a future Playwright version
