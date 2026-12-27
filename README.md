@@ -441,14 +441,22 @@ The primary fixtures and regressions are:
 
 ## Formal verification
 
-### Bend 2 kernel
+### Bend 2 kernels
 
-Formula-reference rewrite decisions (`adjust`, `offset`, `replace`) live in
-`core/formula-ref/kernel.bend`, with laws in `core/formula-ref/LAWS.bend` and
-proofs in `core/formula-ref/PROOF.bend`. `vp run core:build` proves the kernel
-with Bend 2.0.41, emits `js/formula-ref-kernel.generated.js`, and updates
-`core/core.lock.json`; `vp run core:check` re-proves and verifies the emitted
-output. See [`core/README.md`](core/README.md) for boundaries and traps.
+Four pure algorithmic policy surfaces live in proved Bend 2 kernels under
+`core/`, each with `kernel.bend`, `LAWS.bend`, and `PROOF.bend`:
+
+| Core          | Host module(s)                      | Emitted global script                | Policy surface                                                                     |
+| ------------- | ----------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------- |
+| `formula-ref` | `js/formula-ref.ts`                 | `js/formula-ref-kernel.generated.js` | `OffsetFormulaCoords`, `AdjustFormulaCoords`, `ReplaceFormulaCoords` decisions     |
+| `workday`     | `js/formula1.ts`                    | `js/workday-kernel.generated.js`     | `WORKDAY` / `NETWORKDAYS` stepping policies (with `WORKDAY_NAT_LIMIT` host guards) |
+| `array-shape` | `js/formula1.ts`                    | `js/array-shape-kernel.generated.js` | Dynamic-array shape planning policies                                              |
+| `spill-pivot` | `js/pivot.ts`, `js/socialcalc-3.ts` | `js/spill-pivot-kernel.generated.js` | Spill and pivot pure policies (with `pivotRectArgs`/`pivotOrderPair` host guards)  |
+
+`vp run core:build` proves all four kernels with Bend 2.0.41, emits the
+`js/*-kernel.generated.js` global scripts, and updates `core/core.lock.json`;
+`vp run core:check` re-proves and verifies the emitted output. See
+[`core/README.md`](core/README.md) for boundaries, proofs, and traps.
 
 ### LemmaScript verification
 
@@ -497,9 +505,7 @@ over proof-bearing models; use the regeneration command so proof bodies survive.
 
 ## Mutation testing
 
-Stryker mutates thirteen of the sixteen shipping modules with no mutator
-exclusions. `js/workbook.ts`, `js/socialcalcdatavalidation.ts`, and
-`js/workbook-ui.ts` ship in the bundle but carry no measured baseline yet.
+Stryker mutates all sixteen shipping modules with no mutator exclusions.
 String, regex, CSS, and format-table mutations remain observable behavior and
 are scored rather than filtered.
 
@@ -516,30 +522,34 @@ Modes:
 - `MUTATE_SCOPE=critical vp run mutate`: PR gate for `formula-parse.ts`,
   `formula-operand.ts`, and `formula-ref.ts` against a deterministic test set.
 - `MUTATE_TARGET=js/<module>.ts vp run mutate`: one module with its owned tests.
-- `vp run mutate:all`: all thirteen modules sequentially.
+- `vp run mutate:all`: all sixteen modules sequentially.
 - `vp run mutate:file js/<module>.ts [start-end]`: sandboxed local iteration.
   A line-range run writes to `<module>-partial`, uses an exact-range cache,
   disables the full-module break floor, and cannot be release evidence.
 - `vp run mutate:release-gate`: validate fresh reports and measured baselines
   for every module.
 
-Current registered baselines (exact-module measurements on 2026-07-13,
-2026-07-14, 2026-07-19, 2026-07-22, 2026-07-23, or 2026-12-24):
+Current registered baselines (matching `stryker-mutation-baseline.json`,
+exact-module measurements from 2026-07-14 through 2026-12-27):
 
-| Module                            |   Score | Floor | Mutants |
-| --------------------------------- | ------: | ----: | ------: |
-| `socialcalcconstants.ts`          | 100.00% |   100 |     679 |
-| `formula-parse.ts`                |  97.80% |    97 |     636 |
-| `formula-ref.ts`                  |  95.14% |    95 |     514 |
-| `formula-operand.ts`              |  94.36% |    94 |     337 |
-| `formatnumber2.ts`                |  93.78% |    93 |   1,399 |
-| `pivot.ts`                        |  78.96% |    78 |   1,022 |
-| `formula1.ts`                     |  78.11% |    78 |  13,766 |
-| `socialcalcviewer.ts`             |  73.33% |    73 |     375 |
-| `socialcalcpopup.ts`              |  61.90% |    61 |     937 |
-| `socialcalc-3.ts`                 |  57.39% |    57 |   7,273 |
-| `socialcalcspreadsheetcontrol.ts` |  53.80% |    53 |   2,987 |
-| `socialcalctableeditor.ts`        |  45.28% |    45 |   5,711 |
+| Module                            |   Score | Floor | Mutants | Measured   |
+| --------------------------------- | ------: | ----: | ------: | ---------- |
+| `socialcalcconstants.ts`          | 100.00% |   100 |     679 | 2026-07-14 |
+| `formula-parse.ts`                |  97.80% |    97 |     636 | 2026-07-14 |
+| `formula-ref.ts`                  |  95.15% |    95 |     515 | 2026-12-27 |
+| `formula-operand.ts`              |  94.36% |    94 |     337 | 2026-07-14 |
+| `formatnumber2.ts`                |  93.86% |    93 |   1,433 | 2026-12-27 |
+| `socialcalcdatavalidation.ts`     |  91.62% |    91 |     358 | 2026-12-27 |
+| `workbook.ts`                     |  82.21% |    82 |     680 | 2026-12-27 |
+| `workbook-ui.ts`                  |  80.69% |    80 |     233 | 2026-12-27 |
+| `formula1.ts`                     |  78.11% |    78 |  13,766 | 2026-07-23 |
+| `pivot.ts`                        |  76.17% |    76 |   1,192 | 2026-12-27 |
+| `socialcalcviewer.ts`             |  72.16% |    72 |     388 | 2026-12-27 |
+| `socialcalcpopup.ts`              |  61.90% |    61 |     937 | 2026-07-14 |
+| `socialcalc-3.ts`                 |  57.39% |    57 |   7,273 | 2026-07-14 |
+| `chart.ts`                        |  56.81% |    56 |   1,218 | 2026-07-19 |
+| `socialcalcspreadsheetcontrol.ts` |  53.80% |    53 |   2,987 | 2026-07-14 |
+| `socialcalctableeditor.ts`        |  45.28% |    45 |   5,711 | 2026-07-14 |
 
 The corrected build-once lifecycle initially invalidated the prior
 `formula1.ts` floor of 95: its 2026-07-14 exact report scored 61.44% under a
@@ -560,7 +570,7 @@ A `v*` tag starts five independent gates in `.github/workflows/release.yml`:
 
 1. core typecheck/lint/build/test/credibility/formal/audit checks;
 2. merged coverage;
-3. full thirteen-module mutation testing;
+3. full sixteen-module mutation testing (19 matrix legs);
 4. Chromium/Firefox/WebKit Playwright tests; and
 5. the pinned EtherCalc candidate-tarball canary.
 
@@ -577,10 +587,11 @@ command/formula/save-load smoke test. The workflow header documents the required
 npm trusted-publisher, environment-reviewer, and GitHub release-immutability
 settings.
 
-The blocking audit rejects high/critical findings. One accepted moderate,
-development-only `uuid` finding is documented with an owner and expiry
-condition in `docs/security-disposition.json`; no advisory package is included
-in the npm tarball.
+The blocking audit rejects high/critical findings (currently 0 high, 0
+critical). Nine accepted moderate, development-only advisories across five
+packages (`uuid`, `minimatch`, `qs`, `semver`, `postcss`) are documented with
+owners and expiry conditions in `docs/security-disposition.json`; no advisory
+package is included in the npm tarball.
 
 ## Licensing
 
@@ -611,7 +622,12 @@ File headers remain authoritative.
 
 ### Apache License 2.0
 
-- `js/formula-ref-kernel.generated.js` (runtime helper functions emitted by
-  [Bend](https://github.com/bendlang/bend) 2.0.41, bundled into
-  `dist/SocialCalc.js` and `dist/SocialCalc.min.js`; Copyright 2026
-  HigherOrderCO; see `LICENSE.txt` and `LEGAL.txt`)
+- `js/formula-ref-kernel.generated.js`
+- `js/workday-kernel.generated.js`
+- `js/array-shape-kernel.generated.js`
+- `js/spill-pivot-kernel.generated.js`
+
+(runtime helper functions emitted by
+[Bend](https://github.com/bendlang/bend) 2.0.41, bundled into
+`dist/SocialCalc.js` and `dist/SocialCalc.min.js`; Copyright 2026
+HigherOrderCO; see `LICENSE.txt` and `LEGAL.txt`)

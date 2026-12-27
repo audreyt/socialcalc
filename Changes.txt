@@ -6,24 +6,71 @@ with the original 2007–2010 development log preserved verbatim at the bottom.
 
 
 ==============================================================================
-Unreleased
+v3.3.0 — 2026-12-27
 ==============================================================================
 
-Formula-reference Bend core
-- Moved the reference-rewriting decisions for `OffsetFormulaCoords`,
-  `AdjustFormulaCoords`, and `ReplaceFormulaCoords` into a proved Bend 2
-  kernel (`core/formula-ref/{kernel,LAWS,PROOF}.bend`), emitted as the
-  global script `js/formula-ref-kernel.generated.js` (`FormulaRefKernel`).
-- `js/formula-ref.ts` now hosts the kernel (tokenization, `ROW_LIMIT`
-  marshaling for Bend's `Nat` range, and printing) while keeping A1
-  coordinate algebra and `RewriteSheetNameInFormula` in TypeScript.
+Proved Bend 2 cores
+- Moved four pure algorithmic policy surfaces into proved Bend 2 kernels
+  (`core/{formula-ref,workday,array-shape,spill-pivot}/{kernel,LAWS,PROOF}.bend`),
+  compiled with Bend 2.0.41 and emitted as global scripts
+  `js/{formula-ref,workday,array-shape,spill-pivot}-kernel.generated.js`:
+  - `formula-ref`: reference-rewriting decisions for `OffsetFormulaCoords`,
+    `AdjustFormulaCoords`, and `ReplaceFormulaCoords` (`js/formula-ref.ts`
+    handles tokenization, `ROW_LIMIT` marshaling, printing, A1 algebra, and
+    `RewriteSheetNameInFormula`).
+  - `workday`: `WORKDAY`/`NETWORKDAYS` pure workday-stepping policies, with
+    `WORKDAY_NAT_LIMIT` host guards in `js/formula1.ts`.
+  - `array-shape`: dynamic-array shape planning policies, hosted by
+    `js/formula1.ts`.
+  - `spill-pivot`: spill and pivot pure policies, with exact host-bounds and
+    ordering guards (`pivotRectArgs`, `pivotOrderPair`, `KeepUniqueItem`) in
+    `js/pivot.ts` and `js/socialcalc-3.ts`.
 - Added `scripts/core.mjs` (`vp run core:build` / `vp run core:check`),
-  `core/core.lock.json`, `types/formula-ref-kernel.d.ts`,
-  `test/core-generated.test.ts`, `scripts/install-bend.mjs`, and
-  `.github/workflows/bend.yml` (also wired into `.github/workflows/release.yml`).
+  `scripts/core-mutants.mjs`, `scripts/install-bend.mjs`,
+  `core/core.lock.json`, `core/README.md`, `types/*-kernel.d.ts`,
+  `test/core-*.test.ts`, and `.github/workflows/bend.yml` (also wired into
+  `.github/workflows/release.yml`).
 - Updated `build.ts` and `vite.config.ts` to bundle `js/*.generated.js`
-  uninstrumented and exclude it from coverage, source maps, lint, and
+  uninstrumented and exclude them from coverage, source maps, lint, and
   formatting.
+- Updated package license to
+  `(CPAL-1.0 AND Artistic-2.0 AND MPL-2.0 AND Apache-2.0)` with full
+  Apache-2.0 text and attribution for the bundled Bend runtime helpers in
+  `LICENSE.txt` and `LEGAL.txt`.
+
+Mutation testing (16-module release matrix)
+- Onboarded the remaining three shipping modules (`js/workbook.ts`,
+  `js/socialcalcdatavalidation.ts`, `js/workbook-ui.ts`) so all 16 `build.ts`
+  `coreFiles` modules are measured and gated across 19 CI matrix legs
+  (sharding `js/formula1.ts` and `js/socialcalc-3.ts`).
+- Lowered Stryker `timeoutMS` from 60s to 10s, moved `SAFE_COLOR_RE` /
+  `SKIP_TEXT_TAGS` / `BLOCK_TEXT_TAGS` into their owning `HtmlTable`
+  functions in `js/socialcalc-3.ts`, and wired focused static/constructor
+  parity suites (`test/formula1-metadata-parity.test.ts`,
+  `test/sheet-static-tables.test.ts`,
+  `test/spreadsheetcontrol-constructor-contract.test.ts`, and
+  `test/formula-ref-mutation-survivors.test.ts`) first in `stryker-file.mjs`.
+- Rebaselined `js/pivot.ts` (1,192 / floor 76) after `core/spill-pivot`
+  extraction, and remeasured `js/formula-ref.ts` (515 / floor 95),
+  `js/workbook-ui.ts` (233 / floor 80), `js/socialcalcviewer.ts` (388 / floor
+  72), `js/workbook.ts` (680 / floor 82), and `js/formatnumber2.ts` (1,433 /
+  floor 93) under Stryker 10.2.0 (`CallExpression` mutator + Babel 8).
+
+Dev-toolchain and security update
+- Upgraded `vite-plus` (`0.2.4 -> 1.12.0`), `vitest` and coverage providers
+  (`4.1.10 -> 5.1.2`), and `@stryker-mutator/{core,vitest-runner}`
+  (`9.6.1 -> 10.2.0`), patched 9 transitive overrides (`brace-expansion`,
+  `browserslist`, `cross-spawn`, `fast-uri`, `nanoid`, `source-map-js`,
+  `vite`, `ws`, `zod`), and removed the stale global `@babel/core` override
+  so Stryker 10's Babel 8 instrumenter resolves cleanly alongside Babel 7 for
+  `istanbul-lib-instrument`.
+- Cleared all 26 high/critical findings (`vp pm audit --level high` exits `0`);
+  the 9 remaining moderate devDependency-only advisories are recorded in
+  `docs/security-disposition.json` (`lastReviewed: "2026-12-27"`).
+- Fixed `oxlint` 1.99 warnings, applied `oxfmt` 0.84 formatting (including
+  regenerated Bend kernels, `core/core.lock.json`, and `dist/SocialCalc.js`),
+  set `stryker.config.mjs` `fileLogLevel: "info"`, ignored `dev/**` in lint,
+  and made the `ScheduleRender` timer-replacement test deterministic.
 
 
 ==============================================================================
