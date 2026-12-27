@@ -165,6 +165,9 @@ const formula1OnlyTests = [
   "test/formula1-coverage-gaps-2a.test.ts",
   "test/formula1-coverage-gaps-2b.test.ts",
   "test/formula1-coverage-gaps-3.test.ts",
+  "test/core-workday.test.ts",
+  "test/core-array-shape.test.ts",
+  "test/core-spill-pivot.test.ts",
 ];
 
 // Differential/adversarial corpus (test/differential/**, test/adversarial/**):
@@ -351,6 +354,7 @@ export const testsByFile = {
     // policy live in socialcalc-3.ts (not formula1); lemma facades oracle them.
     "test/lemma-number-parse-facade.test.ts",
     "test/lemma-visibility-facade.test.ts",
+    "test/core-spill-pivot.test.ts",
   ],
 
   // Pure pivot-table engine (grouping, aggregation, grid rendering,
@@ -365,7 +369,11 @@ export const testsByFile = {
   // AggregateStatus, PlanPivotStatus, MAX_COL/MAX_ROW) against the
   // lemma/pivot.ts mirror. No other test file references `SC.Pivot` or a
   // `pivotowner`/`pivotrows`/`pivotcols` cell field.
-  "pivot.ts": ["test/pivot-tables.test.ts", "test/lemma-pivot-facade.test.ts"],
+  "pivot.ts": [
+    "test/pivot-tables.test.ts",
+    "test/lemma-pivot-facade.test.ts",
+    "test/core-spill-pivot.test.ts",
+  ],
 
   "socialcalctableeditor.ts": editorTests,
 

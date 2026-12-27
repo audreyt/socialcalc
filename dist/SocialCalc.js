@@ -18213,6 +18213,643 @@ More comments yet to come...
     };
   })();
 
+  // Generated from core/array-shape/kernel.bend (proved by LAWS.bend and PROOF.bend) — do not edit.
+  // Regenerate with: node scripts/core.mjs build
+  // Runtime helpers emitted by Bend 2.0.41 (https://github.com/bendlang/bend): Copyright 2026 HigherOrderCO, Apache-2.0 (see LICENSE.txt and LEGAL.txt).
+  /** @type {ArrayShapeKernelApi} */
+  const ArrayShapeKernel = (function () {
+    'use strict';
+    function cmp_new(a, b) {
+      return { $: a < b ? 'LT' : a === b ? 'EQ' : 'GT' };
+    }
+    function tup_new(a, b) {
+      return {
+        $: 'Tuple',
+        fst: a,
+        snd: b,
+      };
+    }
+    function nat_divmod(a, b) {
+      return tup_new(b && Math.trunc(a / b), b ? a % b : a);
+    }
+    function nat_chk(n) {
+      if (n > 0xffffffffffff) throw 'bend: a Nat past the largest immediate 2^48-1';
+      return n;
+    }
+    function nat_in(n) {
+      if (!Number.isInteger(n) || n < 0 || n > 2 ** 53)
+        throw 'bend: expected a Nat host number: an integer from 0 to 2^53';
+      return n;
+    }
+    function run_loop(r) {
+      for (; typeof r == 'object' && r && r.$ === '$JMP'; ) r = r.f(r.x);
+      return r;
+    }
+    function run_lib(f, n) {
+      return (...a) =>
+        a.length < n ? run_lib((...b) => f(...a, ...b), n - a.length) : run_loop(f(...a));
+    }
+    function $min_nat_if(_le_0, _a_0, _b_0) {
+      if (_le_0) return _a_0;
+      else return _b_0;
+    }
+    function $min_nat(_a_0, _b_0) {
+      return $min_nat_if($$Nat_is_le(_a_0, _b_0), _a_0, _b_0);
+    }
+    function $max_nat_if(_ge_0, _a_0, _b_0) {
+      if (_ge_0) return _a_0;
+      else return _b_0;
+    }
+    function $max_nat(_a_0, _b_0) {
+      return $max_nat_if($$Nat_is_ge(_a_0, _b_0), _a_0, _b_0);
+    }
+    function $add_sat_if(_over_0, _acc_0, _delta_0) {
+      if (_over_0) return _acc_0;
+      else return nat_chk(_acc_0 + _delta_0);
+    }
+    function $add_sat(_acc_0, _delta_0, _limit_0) {
+      return $add_sat_if($$Nat_is_gt(_acc_0, _limit_0), _acc_0, _delta_0);
+    }
+    function $ceil_div_rem(_rem_0, _q_0) {
+      if (_rem_0 == 0) return _q_0;
+      else return nat_chk(1 + _q_0);
+    }
+    function $ceil_div(_a_0, _b_0) {
+      if (_b_0 == 0) return 0;
+      else {
+        let _b_1 = _b_0 - 0;
+        return $ceil_div_rem($$Nat_mod(_a_0, _b_1), $$Nat_div(_a_0, _b_1));
+      }
+    }
+    function $plan_rect_cells(_ok_0, _rows_0, _cols_0) {
+      if (_ok_0)
+        return {
+          $: 'DimOk',
+          rows: _rows_0,
+          cols: _cols_0,
+        };
+      else return { $: 'DimNum' };
+    }
+    function $plan_rect_bounds(_in_bounds_0, _rows_0, _cols_0, _max_cells_0) {
+      if (_in_bounds_0)
+        return $plan_rect_cells(
+          $$Nat_is_le(nat_chk(_rows_0 * _cols_0), _max_cells_0),
+          _rows_0,
+          _cols_0,
+        );
+      else return { $: 'DimNum' };
+    }
+    function $plan_rect_positive(_pos_0, _rows_0, _cols_0, _max_col_0, _max_row_0, _max_cells_0) {
+      if (_pos_0)
+        return $plan_rect_bounds(
+          $$Bool_and($$Nat_is_le(_cols_0, _max_col_0), $$Nat_is_le(_rows_0, _max_row_0)),
+          _rows_0,
+          _cols_0,
+          _max_cells_0,
+        );
+      else return { $: 'DimValue' };
+    }
+    function $plan_rect(_rows_0, _cols_0, _max_col_0, _max_row_0, _max_cells_0) {
+      return $plan_rect_positive(
+        $$Bool_and($$Nat_is_ge(_rows_0, 1), $$Nat_is_ge(_cols_0, 1)),
+        _rows_0,
+        _cols_0,
+        _max_col_0,
+        _max_row_0,
+        _max_cells_0,
+      );
+    }
+    function $transpose_dims(_rows_0, _cols_0) {
+      return {
+        $: 'Dims',
+        rows: _cols_0,
+        cols: _rows_0,
+      };
+    }
+    function $transpose_pos(_row_0, _col_0) {
+      return {
+        $: 'Coord',
+        row: _col_0,
+        col: _row_0,
+      };
+    }
+    function $choose_one_dir(_dir_0, _extent_0, _mag_0) {
+      if (_dir_0.$ === 'Fwd')
+        return {
+          $: 'Some',
+          value: _mag_0 < 1 ? 0 : _mag_0 - 1,
+        };
+      else
+        return {
+          $: 'Some',
+          value: _extent_0 < _mag_0 ? 0 : _extent_0 - _mag_0,
+        };
+    }
+    function $choose_one_ok(_ok_0, _dir_0, _extent_0, _mag_0) {
+      if (_ok_0) return $choose_one_dir(_dir_0, _extent_0, _mag_0);
+      else return { $: 'None' };
+    }
+    function $choose_one(_extent_0, _s_0) {
+      let _dir_0 = _s_0.dir;
+      let _mag_0 = _s_0.mag;
+      return $choose_one_ok(
+        $$Bool_and($$Nat_is_ge(_mag_0, 1), $$Nat_is_le(_mag_0, _extent_0)),
+        _dir_0,
+        _extent_0,
+        _mag_0,
+      );
+    }
+    function $choose_indices_acc(_picked_0, _acc_0) {
+      if (_picked_0.$ === 'Some') {
+        let _idx_0 = _picked_0.value;
+        if (_acc_0.$ === 'Some')
+          return {
+            $: 'Some',
+            value: {
+              $: 'Con',
+              head: _idx_0,
+              tail: _acc_0.value,
+            },
+          };
+        else return { $: 'None' };
+      } else return { $: 'None' };
+    }
+    function $choose_indices_go($0, $1, $2) {
+      for (;;) {
+        let _extent_0 = $0;
+        let _idxs_0 = $1;
+        let _acc_0 = $2;
+        if (_idxs_0.$ === 'Nil')
+          if (_acc_0.$ === 'Some') {
+            let _xs_0 = _acc_0.value;
+            return {
+              $: 'Some',
+              value: $$List_reverse(_xs_0),
+            };
+          } else return { $: 'None' };
+        else {
+          let _s_0 = _idxs_0.head;
+          let _rest_0 = _idxs_0.tail;
+          if (_acc_0.$ === 'None') return { $: 'None' };
+          else {
+            let _xs_1 = _acc_0.value;
+            $0 = _extent_0;
+            $1 = _rest_0;
+            $2 = $$choose_indices_acc($$choose_one(_extent_0, _s_0), {
+              $: 'Some',
+              value: _xs_1,
+            });
+            continue;
+          }
+        }
+      }
+    }
+    function $choose_indices(_extent_0, _idxs_0) {
+      if (_idxs_0.$ === 'Nil') return { $: 'None' };
+      else {
+        let _s_0 = _idxs_0.head;
+        let _rest_0 = _idxs_0.tail;
+        return $choose_indices_go(
+          _extent_0,
+          {
+            $: 'Con',
+            head: _s_0,
+            tail: _rest_0,
+          },
+          {
+            $: 'Some',
+            value: { $: 'Nil' },
+          },
+        );
+      }
+    }
+    function $take_span_dir(_dir_0, _extent_0, _n_0) {
+      if (_dir_0.$ === 'Fwd')
+        return {
+          $: 'SpanOk',
+          start: 0,
+          count: _n_0,
+        };
+      else
+        return {
+          $: 'SpanOk',
+          start: _extent_0 < _n_0 ? 0 : _extent_0 - _n_0,
+          count: _n_0,
+        };
+    }
+    function $take_span(_extent_0, _dir_0, _mag_0) {
+      if (_mag_0 == 0) return { $: 'SpanCalc' };
+      else {
+        let _mag_1 = _mag_0 - 0;
+        return $take_span_dir(_dir_0, _extent_0, $$min_nat(_mag_1, _extent_0));
+      }
+    }
+    function $drop_span_dir(_dir_0, _drop_0, _remaining_0) {
+      if (_dir_0.$ === 'Fwd')
+        return {
+          $: 'SpanOk',
+          start: _drop_0,
+          count: _remaining_0,
+        };
+      else
+        return {
+          $: 'SpanOk',
+          start: 0,
+          count: _remaining_0,
+        };
+    }
+    function $drop_span_if(_empty_0, _dir_0, _extent_0, _drop_0) {
+      if (_empty_0) return { $: 'SpanCalc' };
+      else return $drop_span_dir(_dir_0, _drop_0, _extent_0 < _drop_0 ? 0 : _extent_0 - _drop_0);
+    }
+    function $drop_span_min(_extent_0, _dir_0, _drop_0) {
+      return $drop_span_if($$Nat_is_ge(_drop_0, _extent_0), _dir_0, _extent_0, _drop_0);
+    }
+    function $drop_span(_extent_0, _dir_0, _mag_0) {
+      return $drop_span_min(_extent_0, _dir_0, $$min_nat(_mag_0, _extent_0));
+    }
+    function $select_extent(_extent_0, _count_0, _is_take_0) {
+      let _dir_0 = _count_0.dir;
+      let _mag_0 = _count_0.mag;
+      if (_is_take_0) return $take_span(_extent_0, _dir_0, _mag_0);
+      else return $drop_span(_extent_0, _dir_0, _mag_0);
+    }
+    function $keep_kind(_ignore_0, _kind_0) {
+      if (_ignore_0 == 0) {
+        if (_kind_0.$ === 'Val') return !0;
+        else return !0;
+      } else if (_ignore_0 == 1) {
+        if (_kind_0.$ === 'Blank') return !1;
+        else if (_kind_0.$ === 'Val') return !0;
+        else return !0;
+      } else if (_ignore_0 == 2) {
+        if (_kind_0.$ === 'Err') return !1;
+        else if (_kind_0.$ === 'Val') return !0;
+        else return !0;
+      } else if (_kind_0.$ === 'Val') return !0;
+      else return !1;
+    }
+    function $tocol_filter_step(_keep_0, _pos_0, _acc_0) {
+      if (_keep_0)
+        return {
+          $: 'Con',
+          head: _pos_0,
+          tail: _acc_0,
+        };
+      else return _acc_0;
+    }
+    function $tocol_filter_go($0, $1, $2, $3) {
+      for (;;) {
+        let _ignore_0 = $0;
+        let _kinds_0 = $1;
+        let _pos_0 = $2;
+        let _acc_0 = $3;
+        if (_kinds_0.$ === 'Nil') return $List_reverse(_acc_0);
+        else {
+          let _k_0 = _kinds_0.head;
+          let _rest_0 = _kinds_0.tail;
+          $0 = _ignore_0;
+          $1 = _rest_0;
+          $2 = nat_chk(_pos_0 + 1);
+          $3 = $$tocol_filter_step($$keep_kind(_ignore_0, _k_0), _pos_0, _acc_0);
+          continue;
+        }
+      }
+    }
+    function $tocol_filter_valid(_ok_0, _ignore_0, _kinds_0) {
+      if (_ok_0)
+        return {
+          $: 'Some',
+          value: $$tocol_filter_go(_ignore_0, _kinds_0, 0, { $: 'Nil' }),
+        };
+      else return { $: 'None' };
+    }
+    function $tocol_filter(_ignore_0, _kinds_0) {
+      return $tocol_filter_valid($$Nat_is_le(_ignore_0, 3), _ignore_0, _kinds_0);
+    }
+    function $plan_wrap_dims(
+      _by_rows_0,
+      _primary_0,
+      _wrap_count_0,
+      _max_col_0,
+      _max_row_0,
+      _max_cells_0,
+    ) {
+      if (_by_rows_0)
+        return $plan_rect(_primary_0, _wrap_count_0, _max_col_0, _max_row_0, _max_cells_0);
+      else return $plan_rect(_wrap_count_0, _primary_0, _max_col_0, _max_row_0, _max_cells_0);
+    }
+    function $plan_wrap_vec(
+      _by_rows_0,
+      _is_row_0,
+      _src_rows_0,
+      _src_cols_0,
+      _wrap_count_0,
+      _max_col_0,
+      _max_row_0,
+      _max_cells_0,
+    ) {
+      if (_is_row_0)
+        return $plan_wrap_dims(
+          _by_rows_0,
+          $$ceil_div(_src_cols_0, _wrap_count_0),
+          _wrap_count_0,
+          _max_col_0,
+          _max_row_0,
+          _max_cells_0,
+        );
+      else
+        return $plan_wrap_dims(
+          _by_rows_0,
+          $$ceil_div(_src_rows_0, _wrap_count_0),
+          _wrap_count_0,
+          _max_col_0,
+          _max_row_0,
+          _max_cells_0,
+        );
+    }
+    function $plan_wrap_valid(
+      _ok_0,
+      _by_rows_0,
+      _src_rows_0,
+      _src_cols_0,
+      _wrap_count_0,
+      _max_col_0,
+      _max_row_0,
+      _max_cells_0,
+    ) {
+      if (_ok_0)
+        return $plan_wrap_vec(
+          _by_rows_0,
+          $$Nat_is_eq(_src_rows_0, 1),
+          _src_rows_0,
+          _src_cols_0,
+          _wrap_count_0,
+          _max_col_0,
+          _max_row_0,
+          _max_cells_0,
+        );
+      else return { $: 'DimValue' };
+    }
+    function $plan_wrap(
+      _by_rows_0,
+      _src_rows_0,
+      _src_cols_0,
+      _wrap_count_0,
+      _max_col_0,
+      _max_row_0,
+      _max_cells_0,
+    ) {
+      let _x_0 = $$Nat_is_eq(_src_rows_0, 1);
+      let _x_1 = $$Nat_is_eq(_src_cols_0, 1);
+      return $plan_wrap_valid(
+        $$Bool_and(_x_0 || _x_1, $$Nat_is_ge(_wrap_count_0, 1)),
+        _by_rows_0,
+        _src_rows_0,
+        _src_cols_0,
+        _wrap_count_0,
+        _max_col_0,
+        _max_row_0,
+        _max_cells_0,
+      );
+    }
+    function $wrap_slot_pick(_in_range_0, _idx_0) {
+      if (_in_range_0)
+        return {
+          $: 'From',
+          idx: _idx_0,
+        };
+      else return { $: 'Pad' };
+    }
+    function $wrap_slot_at(_vec_len_0, _idx_0) {
+      return $wrap_slot_pick(_idx_0 < _vec_len_0, _idx_0);
+    }
+    function $wrap_slot(_vec_len_0, _wrap_count_0, _by_rows_0, _r_0, _c_0) {
+      if (_by_rows_0)
+        return $wrap_slot_at(_vec_len_0, nat_chk(nat_chk(_r_0 * _wrap_count_0) + _c_0));
+      else return $wrap_slot_at(_vec_len_0, nat_chk(nat_chk(_c_0 * _wrap_count_0) + _r_0));
+    }
+    function $plan_expand_valid(
+      _ok_0,
+      _req_rows_0,
+      _req_cols_0,
+      _max_col_0,
+      _max_row_0,
+      _max_cells_0,
+    ) {
+      if (_ok_0) return $plan_rect(_req_rows_0, _req_cols_0, _max_col_0, _max_row_0, _max_cells_0);
+      else return { $: 'DimValue' };
+    }
+    function $plan_expand(
+      _src_rows_0,
+      _src_cols_0,
+      _req_rows_0,
+      _req_cols_0,
+      _max_col_0,
+      _max_row_0,
+      _max_cells_0,
+    ) {
+      return $plan_expand_valid(
+        $$Bool_and($$Nat_is_ge(_req_rows_0, _src_rows_0), $$Nat_is_ge(_req_cols_0, _src_cols_0)),
+        _req_rows_0,
+        _req_cols_0,
+        _max_col_0,
+        _max_row_0,
+        _max_cells_0,
+      );
+    }
+    function $expand_is_src(_src_rows_0, _src_cols_0, _r_0, _c_0) {
+      return $Bool_and(_r_0 < _src_rows_0, _c_0 < _src_cols_0);
+    }
+    function $plan_stack_go($0, $1, $2, $3, $4, $5, $6) {
+      for (;;) {
+        let _is_h_0 = $0;
+        let _shapes_0 = $1;
+        let _rows_0 = $2;
+        let _cols_0 = $3;
+        let _max_col_0 = $4;
+        let _max_row_0 = $5;
+        let _max_cells_0 = $6;
+        if (_is_h_0) {
+          if (_shapes_0.$ === 'Nil')
+            return $plan_rect(_rows_0, _cols_0, _max_col_0, _max_row_0, _max_cells_0);
+          else {
+            let _t_0 = _shapes_0.head;
+            let _r_0 = _t_0.rows;
+            let _c_0 = _t_0.cols;
+            let _rest_0 = _shapes_0.tail;
+            $0 = !0;
+            $1 = _rest_0;
+            $2 = $$max_nat(_rows_0, _r_0);
+            $3 = $$add_sat(_cols_0, _c_0, _max_col_0);
+            $4 = _max_col_0;
+            $5 = _max_row_0;
+            $6 = _max_cells_0;
+            continue;
+          }
+        } else if (_shapes_0.$ === 'Nil')
+          return $plan_rect(_rows_0, _cols_0, _max_col_0, _max_row_0, _max_cells_0);
+        else {
+          let _t_1 = _shapes_0.head;
+          let _r_1 = _t_1.rows;
+          let _c_1 = _t_1.cols;
+          let _rest_1 = _shapes_0.tail;
+          $0 = !1;
+          $1 = _rest_1;
+          $2 = $$add_sat(_rows_0, _r_1, _max_row_0);
+          $3 = $$max_nat(_cols_0, _c_1);
+          $4 = _max_col_0;
+          $5 = _max_row_0;
+          $6 = _max_cells_0;
+          continue;
+        }
+      }
+    }
+    function $plan_stack(_is_h_0, _shapes_0, _max_col_0, _max_row_0, _max_cells_0) {
+      if (_shapes_0.$ === 'Nil') return { $: 'DimValue' };
+      else {
+        let _t_0 = _shapes_0.head;
+        let _r_0 = _t_0.rows;
+        let _c_0 = _t_0.cols;
+        let _rest_0 = _shapes_0.tail;
+        return $plan_stack_go(_is_h_0, _rest_0, _r_0, _c_0, _max_col_0, _max_row_0, _max_cells_0);
+      }
+    }
+    function $stack_is_src(_extent_0, _pos_0) {
+      return _pos_0 < _extent_0;
+    }
+    function $Nat_is_le(_a_0, _b_0) {
+      return $Cmp_is_le(cmp_new(_a_0, _b_0));
+    }
+    function $Nat_is_ge(_a_0, _b_0) {
+      return $Cmp_is_ge(cmp_new(_a_0, _b_0));
+    }
+    function $Nat_is_gt(_a_0, _b_0) {
+      return $Cmp_is_gt(cmp_new(_a_0, _b_0));
+    }
+    function $Nat_mod(_a_0, _b_0) {
+      return $Nat_mod_go(nat_divmod(_a_0, _b_0));
+    }
+    function $Nat_div(_a_0, _b_0) {
+      return $Nat_div_go(nat_divmod(_a_0, _b_0));
+    }
+    function $Bool_and(_a_0, _b_0) {
+      if (_a_0) return _b_0;
+      else return !1;
+    }
+    function $List_reverse(_xs_0) {
+      return $List_reverse_go(_xs_0, { $: 'Nil' });
+    }
+    function $Nat_is_eq(_a_0, _b_0) {
+      return $Cmp_is_eq(cmp_new(_a_0, _b_0));
+    }
+    function $Cmp_is_le(_c_0) {
+      if (_c_0.$ === 'GT') return !1;
+      else return !0;
+    }
+    function $Cmp_is_ge(_c_0) {
+      if (_c_0.$ === 'LT') return !1;
+      else return !0;
+    }
+    function $Cmp_is_gt(_c_0) {
+      if (_c_0.$ === 'GT') return !0;
+      else return !1;
+    }
+    function $Nat_mod_go(_p_0) {
+      return _p_0.snd;
+    }
+    function $Nat_div_go(_p_0) {
+      return _p_0.fst;
+    }
+    function $List_reverse_go($0, $1) {
+      for (;;) {
+        let _xs_0 = $0;
+        let _acc_0 = $1;
+        if (_xs_0.$ === 'Nil') return _acc_0;
+        else {
+          let _h_0 = _xs_0.head;
+          $0 = _xs_0.tail;
+          $1 = {
+            $: 'Con',
+            head: _h_0,
+            tail: _acc_0,
+          };
+          continue;
+        }
+      }
+    }
+    function $Cmp_is_eq(_c_0) {
+      if (_c_0.$ === 'EQ') return !0;
+      else return !1;
+    }
+    let $$Nat_is_le = $Nat_is_le;
+    let $$Nat_is_ge = $Nat_is_ge;
+    let $$Nat_is_gt = $Nat_is_gt;
+    let $$Nat_mod = $Nat_mod;
+    let $$Nat_div = $Nat_div;
+    let $$Bool_and = $Bool_and;
+    let $$List_reverse = $List_reverse;
+    let $$choose_one = $choose_one;
+    let $$choose_indices_acc = $choose_indices_acc;
+    let $$min_nat = $min_nat;
+    let $$keep_kind = $keep_kind;
+    let $$tocol_filter_step = $tocol_filter_step;
+    let $$tocol_filter_go = $tocol_filter_go;
+    let $$ceil_div = $ceil_div;
+    let $$Nat_is_eq = $Nat_is_eq;
+    let $$max_nat = $max_nat;
+    let $$add_sat = $add_sat;
+    return {
+      plan_rect: run_lib(
+        (a0, a1, a2, a3, a4) =>
+          run_loop($plan_rect(nat_in(a0), nat_in(a1), nat_in(a2), nat_in(a3), nat_in(a4))),
+        5,
+      ),
+      transpose_dims: run_lib((a0, a1) => run_loop($transpose_dims(nat_in(a0), nat_in(a1))), 2),
+      transpose_pos: run_lib((a0, a1) => run_loop($transpose_pos(nat_in(a0), nat_in(a1))), 2),
+      choose_indices: run_lib((a0, a1) => run_loop($choose_indices(nat_in(a0), a1)), 2),
+      select_extent: run_lib((a0, a1, a2) => run_loop($select_extent(nat_in(a0), a1, a2)), 3),
+      tocol_filter: run_lib((a0, a1) => run_loop($tocol_filter(nat_in(a0), a1)), 2),
+      plan_wrap: run_lib(
+        (a0, a1, a2, a3, a4, a5, a6) =>
+          run_loop(
+            $plan_wrap(a0, nat_in(a1), nat_in(a2), nat_in(a3), nat_in(a4), nat_in(a5), nat_in(a6)),
+          ),
+        7,
+      ),
+      wrap_slot: run_lib(
+        (a0, a1, a2, a3, a4) =>
+          run_loop($wrap_slot(nat_in(a0), nat_in(a1), a2, nat_in(a3), nat_in(a4))),
+        5,
+      ),
+      plan_expand: run_lib(
+        (a0, a1, a2, a3, a4, a5, a6) =>
+          run_loop(
+            $plan_expand(
+              nat_in(a0),
+              nat_in(a1),
+              nat_in(a2),
+              nat_in(a3),
+              nat_in(a4),
+              nat_in(a5),
+              nat_in(a6),
+            ),
+          ),
+        7,
+      ),
+      expand_is_src: run_lib(
+        (a0, a1, a2, a3) =>
+          run_loop($expand_is_src(nat_in(a0), nat_in(a1), nat_in(a2), nat_in(a3))),
+        4,
+      ),
+      plan_stack: run_lib(
+        (a0, a1, a2, a3, a4) => run_loop($plan_stack(a0, a1, nat_in(a2), nat_in(a3), nat_in(a4))),
+        5,
+      ),
+      stack_is_src: run_lib((a0, a1) => run_loop($stack_is_src(nat_in(a0), nat_in(a1))), 2),
+    };
+  })();
+
   // In-place TypeScript conversion of formula1.js (SocialCalc global script).
   // Ambient API types live in formula1.d.ts (referenced by dist/SocialCalc.d.ts).
   // Intermediate: typechecked core after removing @ts-nocheck.
@@ -28050,18 +28687,41 @@ More comments yet to come...
       }
     );
   }
-  function WithinSpillBudget(rows, cols) {
-    return (
-      FormulaMut.PlanSpillStatus(
-        1,
-        1,
-        rows,
-        cols,
-        FormulaMut.SPILL_MAX_COL,
-        FormulaMut.SPILL_MAX_ROW,
-        FormulaMut.SPILL_MAX_CELLS,
-      ) === 0
-    );
+  const AS_NAT_LIMIT = 0x7fffffffffff;
+  const AS_FWD = { $: 'Fwd' };
+  const AS_REV = { $: 'Rev' };
+  const AS_VAL = { $: 'Val' };
+  const AS_BLANK = { $: 'Blank' };
+  const AS_ERR = { $: 'Err' };
+  const AS_NIL = { $: 'Nil' };
+  function asNat(n) {
+    if (!(n > 0)) return 0;
+    if (n > AS_NAT_LIMIT) return AS_NAT_LIMIT;
+    return Math.trunc(n);
+  }
+  function asSigned(n) {
+    if (n < 0)
+      return {
+        $: 'Signed',
+        dir: AS_REV,
+        mag: asNat(-n),
+      };
+    return {
+      $: 'Signed',
+      dir: AS_FWD,
+      mag: asNat(n),
+    };
+  }
+  function asList(items) {
+    var list = AS_NIL;
+    for (var i = items.length - 1; i >= 0; i--) {
+      list = {
+        $: 'Con',
+        head: items[i],
+        tail: list,
+      };
+    }
+    return list;
   }
   var DEFAULT_PAD_CELL = {
     type: 'e#N/A',
@@ -28100,16 +28760,21 @@ More comments yet to come...
       if (Math.floor(n) != n) return null;
       return n;
     };
+    var K = ArrayShapeKernel;
+    var maxC = FormulaMut.SPILL_MAX_COL;
+    var maxR = FormulaMut.SPILL_MAX_ROW;
+    var maxCells = FormulaMut.SPILL_MAX_CELLS;
+    var failPlan = (p) => fail(p.$ === 'DimNum' ? 'e#NUM!' : 'e#VALUE!');
     if (fname == 'SEQUENCE') {
       var rows = readInt();
-      if (rows == null || rows <= 0) {
+      if (rows == null) {
         fail();
         return;
       }
       var cols = 1;
       if (foperand.length) {
         var colsArg = readInt();
-        if (colsArg == null || colsArg <= 0) {
+        if (colsArg == null) {
           fail();
           return;
         }
@@ -28127,53 +28792,47 @@ More comments yet to come...
       }
       if (foperand.length) {
         var stepArg = scf.OperandAsNumber(sheet, foperand);
-        if (stepArg.type.charAt(0) != 'n' || !Number.isFinite(Number(stepArg.value))) {
-          fail();
-          return;
-        }
+        if (stepArg.type.charAt(0) != 'n' || !Number.isFinite(Number(stepArg.value))) return fail();
         step = Number(stepArg.value);
       }
-      if (!WithinSpillBudget(rows, cols)) {
-        fail('e#NUM!');
-        return;
-      }
+      var seqPlan = K.plan_rect(asNat(rows), asNat(cols), maxC, maxR, maxCells);
+      if (seqPlan.$ !== 'DimOk') return failPlan(seqPlan);
       var seqCells = [];
-      for (var sr = 0; sr < rows; sr++) {
+      for (var sr = 0; sr < seqPlan.rows; sr++) {
         var seqRow = [];
-        for (var sc = 0; sc < cols; sc++) {
+        for (var sc = 0; sc < seqPlan.cols; sc++) {
           seqRow.push({
             type: 'n',
-            value: start + (sr * cols + sc) * step,
+            value: start + (sr * seqPlan.cols + sc) * step,
           });
         }
         seqCells.push(seqRow);
       }
-      pushArray({
-        rows,
-        cols,
+      return pushArray({
+        rows: seqPlan.rows,
+        cols: seqPlan.cols,
         cells: seqCells,
       });
-      return;
     }
     var source = scf.TopOfStackValueAndType(sheet, foperand);
     var array = scf.MaterializeArray(sheet, source);
-    if (!array) {
-      fail();
-      return;
-    }
+    if (!array) return fail();
     if (fname == 'TRANSPOSE') {
+      var trDims = K.transpose_dims(asNat(array.rows), asNat(array.cols));
       var trCells = [];
-      for (var tr = 0; tr < array.cols; tr++) {
+      for (var tr = 0; tr < trDims.rows; tr++) {
         var trRow = [];
-        for (var tc = 0; tc < array.rows; tc++) trRow.push(array.cells[tc][tr]);
+        for (var tc = 0; tc < trDims.cols; tc++) {
+          var sp = K.transpose_pos(tr, tc);
+          trRow.push(array.cells[sp.row][sp.col]);
+        }
         trCells.push(trRow);
       }
-      pushArray({
-        rows: array.cols,
-        cols: array.rows,
+      return pushArray({
+        rows: trDims.rows,
+        cols: trDims.cols,
         cells: trCells,
       });
-      return;
     }
     if (fname == 'FILTER') {
       if (foperand.length < 1 || foperand.length > 2) {
@@ -28318,31 +28977,39 @@ More comments yet to come...
       return;
     }
     if (fname == 'CHOOSECOLS' || fname == 'CHOOSEROWS') {
-      if (!foperand.length) {
-        fail();
-        return;
-      }
       var chooseByCol = fname == 'CHOOSECOLS';
-      var extent = chooseByCol ? array.cols : array.rows;
-      var picked = [];
+      var requested = [];
       while (foperand.length) {
         var idx = readInt();
-        if (idx == null || idx == 0 || Math.abs(idx) > extent) {
+        if (idx == null) {
           fail();
           return;
         }
-        picked.push(idx > 0 ? idx - 1 : extent + idx);
+        requested.push(asSigned(idx));
+      }
+      var chosen = K.choose_indices(
+        asNat(chooseByCol ? array.cols : array.rows),
+        asList(requested),
+      );
+      if (chosen.$ === 'None') {
+        fail();
+        return;
+      }
+      var picked = [];
+      for (var cCur = chosen.value; cCur.$ === 'Con'; cCur = cCur.tail) {
+        picked.push(cCur.head);
       }
       var chosenCells = [];
-      if (chooseByCol)
+      if (chooseByCol) {
+        var srcCells = array.cells;
         for (var ccr = 0; ccr < array.rows; ccr++) {
-          var ccRow = [];
-          for (var ccc = 0; ccc < picked.length; ccc++) ccRow.push(array.cells[ccr][picked[ccc]]);
-          chosenCells.push(ccRow);
+          chosenCells.push(picked.map((p) => srcCells[ccr][p]));
         }
-      else
-        for (var ccq = 0; ccq < picked.length; ccq++)
+      } else {
+        for (var ccq = 0; ccq < picked.length; ccq++) {
           chosenCells.push(array.cells[picked[ccq]].slice());
+        }
+      }
       pushArray({
         rows: chooseByCol ? array.rows : picked.length,
         cols: chooseByCol ? picked.length : array.cols,
@@ -28360,36 +29027,36 @@ More comments yet to come...
         fail();
         return;
       }
-      var takeCols = null;
-      if (foperand.length) {
-        takeCols = readInt();
-        if (takeCols == null) {
-          fail();
-          return;
-        }
+      var hasCols = foperand.length > 0;
+      var takeCols = hasCols ? readInt() : null;
+      if (hasCols && takeCols == null) {
+        fail();
+        return;
       }
       var isTake = fname == 'TAKE';
-      var rowRange = SelectExtent(array.rows, takeRows, isTake);
-      if (!rowRange) {
+      var rowRange = K.select_extent(asNat(array.rows), asSigned(takeRows), isTake);
+      if (rowRange.$ === 'SpanCalc') {
         fail('e#CALC!');
         return;
       }
       var colRange =
         takeCols == null
           ? {
+              $: 'SpanOk',
               start: 0,
               count: array.cols,
             }
-          : SelectExtent(array.cols, takeCols, isTake);
-      if (!colRange) {
+          : K.select_extent(asNat(array.cols), asSigned(takeCols), isTake);
+      if (colRange.$ === 'SpanCalc') {
         fail('e#CALC!');
         return;
       }
       var tdCells = [];
       for (var tdr = 0; tdr < rowRange.count; tdr++) {
         var tdRow = [];
-        for (var tdc = 0; tdc < colRange.count; tdc++)
+        for (var tdc = 0; tdc < colRange.count; tdc++) {
           tdRow.push(array.cells[rowRange.start + tdr][colRange.start + tdc]);
+        }
         tdCells.push(tdRow);
       }
       pushArray({
@@ -28407,7 +29074,7 @@ More comments yet to come...
       var ignoreMode = 0;
       if (foperand.length) {
         var ignoreArg = readInt();
-        if (ignoreArg == null || ignoreArg < 0 || ignoreArg > 3) {
+        if (ignoreArg == null || ignoreArg < 0) {
           fail();
           return;
         }
@@ -28422,95 +29089,91 @@ More comments yet to come...
         }
         scanByColumn = Number(scanArg.value) != 0;
       }
-      var flat = [];
-      var pushIf = function (cell) {
-        var skipBlank = (ignoreMode == 1 || ignoreMode == 3) && cell.type == 'b';
-        var skipError = (ignoreMode == 2 || ignoreMode == 3) && cell.type.charAt(0) == 'e';
-        if (!skipBlank && !skipError) flat.push(cell);
+      var scanned = [];
+      var kinds = [];
+      var pushScan = (cell) => {
+        scanned.push(cell);
+        kinds.push(cell.type == 'b' ? AS_BLANK : cell.type.charAt(0) == 'e' ? AS_ERR : AS_VAL);
       };
       if (scanByColumn) {
-        for (var tcc = 0; tcc < array.cols; tcc++)
-          for (var tcr = 0; tcr < array.rows; tcr++) pushIf(array.cells[tcr][tcc]);
+        for (var tcc = 0; tcc < array.cols; tcc++) {
+          for (var tcr = 0; tcr < array.rows; tcr++) {
+            pushScan(array.cells[tcr][tcc]);
+          }
+        }
       } else {
-        for (var trr = 0; trr < array.rows; trr++)
-          for (var trc = 0; trc < array.cols; trc++) pushIf(array.cells[trr][trc]);
+        for (var trr = 0; trr < array.rows; trr++) {
+          for (var trc = 0; trc < array.cols; trc++) {
+            pushScan(array.cells[trr][trc]);
+          }
+        }
       }
-      if (fname == 'TOCOL')
-        pushArray({
-          rows: flat.length,
-          cols: 1,
-          cells: flat.map((c) => [c]),
-        });
-      else
-        pushArray({
-          rows: 1,
-          cols: flat.length,
-          cells: [flat],
-        });
-      return;
-    }
-    if (fname == 'WRAPROWS' || fname == 'WRAPCOLS') {
-      if (array.rows != 1 && array.cols != 1) {
+      var keptRes = K.tocol_filter(asNat(ignoreMode), asList(kinds));
+      if (keptRes.$ === 'None') {
         fail();
         return;
       }
+      var flat = [];
+      for (var kCur = keptRes.value; kCur.$ === 'Con'; kCur = kCur.tail) {
+        flat.push(scanned[kCur.head]);
+      }
+      pushArray(
+        fname == 'TOCOL'
+          ? {
+              rows: flat.length,
+              cols: 1,
+              cells: flat.map((c) => [c]),
+            }
+          : {
+              rows: 1,
+              cols: flat.length,
+              cells: [flat],
+            },
+      );
+      return;
+    }
+    if (fname == 'WRAPROWS' || fname == 'WRAPCOLS') {
       if (foperand.length < 1 || foperand.length > 2) {
         fail();
         return;
       }
       var wrapCount = readInt();
-      if (wrapCount == null || wrapCount <= 0) {
+      if (wrapCount == null || wrapCount < 0) {
         fail();
         return;
       }
-      var wrapPad = DEFAULT_PAD_CELL;
-      if (foperand.length) {
-        var padSource = scf.TopOfStackValueAndType(sheet, foperand);
-        wrapPad = ResolveScalarCell(sheet, padSource);
-      }
-      var wrapFlat = [];
-      if (array.rows == 1)
-        for (var wfc = 0; wfc < array.cols; wfc++) wrapFlat.push(array.cells[0][wfc]);
-      else for (var wfr = 0; wfr < array.rows; wfr++) wrapFlat.push(array.cells[wfr][0]);
       var wrapByRows = fname == 'WRAPROWS';
-      var wrapPrimary = Math.ceil(wrapFlat.length / wrapCount);
-      if (
-        !WithinSpillBudget(
-          wrapByRows ? wrapPrimary : wrapCount,
-          wrapByRows ? wrapCount : wrapPrimary,
-        )
-      ) {
-        fail('e#NUM!');
+      var wrapPlan = K.plan_wrap(
+        wrapByRows,
+        asNat(array.rows),
+        asNat(array.cols),
+        asNat(wrapCount),
+        maxC,
+        maxR,
+        maxCells,
+      );
+      if (wrapPlan.$ !== 'DimOk') {
+        failPlan(wrapPlan);
         return;
       }
+      var wrapPad = foperand.length
+        ? ResolveScalarCell(sheet, scf.TopOfStackValueAndType(sheet, foperand))
+        : DEFAULT_PAD_CELL;
+      var wrapFlat = array.rows == 1 ? array.cells[0].slice() : array.cells.map((r) => r[0]);
       var wrapCells = [];
-      if (wrapByRows) {
-        for (var wr = 0; wr < wrapPrimary; wr++) {
-          var wRow = [];
-          for (var wc = 0; wc < wrapCount; wc++) {
-            var flatIdx = wr * wrapCount + wc;
-            wRow.push(flatIdx < wrapFlat.length ? wrapFlat[flatIdx] : wrapPad);
-          }
-          wrapCells.push(wRow);
+      for (var wr = 0; wr < wrapPlan.rows; wr++) {
+        var wRow = [];
+        for (var wc = 0; wc < wrapPlan.cols; wc++) {
+          var slot = K.wrap_slot(wrapFlat.length, wrapCount, wrapByRows, wr, wc);
+          wRow.push(slot.$ === 'From' ? wrapFlat[slot.idx] : wrapPad);
         }
-        pushArray({
-          rows: wrapPrimary,
-          cols: wrapCount,
-          cells: wrapCells,
-        });
-      } else {
-        for (var wr2 = 0; wr2 < wrapCount; wr2++) wrapCells.push([]);
-        for (var wc2 = 0; wc2 < wrapPrimary; wc2++)
-          for (var wr3 = 0; wr3 < wrapCount; wr3++) {
-            var flatIdx2 = wc2 * wrapCount + wr3;
-            wrapCells[wr3].push(flatIdx2 < wrapFlat.length ? wrapFlat[flatIdx2] : wrapPad);
-          }
-        pushArray({
-          rows: wrapCount,
-          cols: wrapPrimary,
-          cells: wrapCells,
-        });
+        wrapCells.push(wRow);
       }
+      pushArray({
+        rows: wrapPlan.rows,
+        cols: wrapPlan.cols,
+        cells: wrapCells,
+      });
       return;
     }
     if (fname == 'EXPAND') {
@@ -28519,38 +29182,46 @@ More comments yet to come...
         return;
       }
       var expRows = readInt();
-      if (expRows == null || expRows < array.rows) {
+      if (expRows == null || expRows < 0) {
         fail();
         return;
       }
       var expCols = array.cols;
       if (foperand.length) {
         var expColsArg = readInt();
-        if (expColsArg == null || expColsArg < array.cols) {
+        if (expColsArg == null || expColsArg < 0) {
           fail();
           return;
         }
         expCols = expColsArg;
       }
-      var expPad = DEFAULT_PAD_CELL;
-      if (foperand.length) {
-        var expPadSource = scf.TopOfStackValueAndType(sheet, foperand);
-        expPad = ResolveScalarCell(sheet, expPadSource);
-      }
-      if (!WithinSpillBudget(expRows, expCols)) {
-        fail('e#NUM!');
+      var expPlan = K.plan_expand(
+        asNat(array.rows),
+        asNat(array.cols),
+        asNat(expRows),
+        asNat(expCols),
+        maxC,
+        maxR,
+        maxCells,
+      );
+      if (expPlan.$ !== 'DimOk') {
+        failPlan(expPlan);
         return;
       }
+      var expPad = foperand.length
+        ? ResolveScalarCell(sheet, scf.TopOfStackValueAndType(sheet, foperand))
+        : DEFAULT_PAD_CELL;
       var expCells = [];
-      for (var er = 0; er < expRows; er++) {
+      for (var er = 0; er < expPlan.rows; er++) {
         var eRow = [];
-        for (var ec = 0; ec < expCols; ec++)
-          eRow.push(er < array.rows && ec < array.cols ? array.cells[er][ec] : expPad);
+        for (var ec = 0; ec < expPlan.cols; ec++) {
+          eRow.push(K.expand_is_src(array.rows, array.cols, er, ec) ? array.cells[er][ec] : expPad);
+        }
         expCells.push(eRow);
       }
       pushArray({
-        rows: expRows,
-        cols: expCols,
+        rows: expPlan.rows,
+        cols: expPlan.cols,
         cells: expCells,
       });
       return;
@@ -28558,39 +29229,39 @@ More comments yet to come...
     if (fname == 'HSTACK' || fname == 'VSTACK') {
       var stackArrays = [];
       while (foperand.length) {
-        var stackSource = scf.TopOfStackValueAndType(sheet, foperand);
-        stackArrays.unshift(ArrayOrScalar(sheet, stackSource));
+        stackArrays.unshift(ArrayOrScalar(sheet, scf.TopOfStackValueAndType(sheet, foperand)));
       }
       stackArrays.unshift(array);
       var isH = fname == 'HSTACK';
-      var stackRows = isH
-        ? Math.max.apply(
-            null,
-            stackArrays.map((a) => a.rows),
-          )
-        : 0;
-      var stackCols = isH
-        ? 0
-        : Math.max.apply(
-            null,
-            stackArrays.map((a) => a.cols),
-          );
-      for (var sa = 0; sa < stackArrays.length; sa++) {
-        if (isH) stackCols += stackArrays[sa].cols;
-        else stackRows += stackArrays[sa].rows;
-      }
-      if (!WithinSpillBudget(stackRows, stackCols)) {
-        fail('e#NUM!');
+      var stackPlan = K.plan_stack(
+        isH,
+        asList(
+          stackArrays.map((a) => ({
+            $: 'Dims',
+            rows: asNat(a.rows),
+            cols: asNat(a.cols),
+          })),
+        ),
+        maxC,
+        maxR,
+        maxCells,
+      );
+      if (stackPlan.$ !== 'DimOk') {
+        failPlan(stackPlan);
         return;
       }
-      var stackCells = [];
-      for (var str = 0; str < stackRows; str++) stackCells.push([]);
+      var stackRows = stackPlan.rows;
+      var stackCols = stackPlan.cols;
+      var stackCells = Array.from({ length: stackRows }, () => []);
       if (isH) {
         for (var hr = 0; hr < stackRows; hr++) {
           for (var hi = 0; hi < stackArrays.length; hi++) {
             var ha = stackArrays[hi];
-            for (var hc = 0; hc < ha.cols; hc++)
-              stackCells[hr].push(hr < ha.rows ? ha.cells[hr][hc] : DEFAULT_PAD_CELL);
+            for (var hc = 0; hc < ha.cols; hc++) {
+              stackCells[hr].push(
+                K.stack_is_src(ha.rows, hr) ? ha.cells[hr][hc] : DEFAULT_PAD_CELL,
+              );
+            }
           }
         }
       } else {
@@ -28598,8 +29269,11 @@ More comments yet to come...
         for (var vi = 0; vi < stackArrays.length; vi++) {
           var va = stackArrays[vi];
           for (var vr = 0; vr < va.rows; vr++) {
-            for (var vc = 0; vc < stackCols; vc++)
-              stackCells[vrOffset + vr].push(vc < va.cols ? va.cells[vr][vc] : DEFAULT_PAD_CELL);
+            for (var vc = 0; vc < stackCols; vc++) {
+              stackCells[vrOffset + vr].push(
+                K.stack_is_src(va.cols, vc) ? va.cells[vr][vc] : DEFAULT_PAD_CELL,
+              );
+            }
           }
           vrOffset += va.rows;
         }
@@ -28613,33 +29287,6 @@ More comments yet to come...
     }
     fail();
   };
-  function SelectExtent(extent, count, isTake) {
-    if (isTake) {
-      if (count == 0) return null;
-      var n = Math.min(Math.abs(count), extent);
-      return count > 0
-        ? {
-            start: 0,
-            count: n,
-          }
-        : {
-            start: extent - n,
-            count: n,
-          };
-    }
-    var drop = Math.min(Math.abs(count), extent);
-    if (drop >= extent) return null;
-    var remaining = extent - drop;
-    return count >= 0
-      ? {
-          start: drop,
-          count: remaining,
-        }
-      : {
-          start: 0,
-          count: remaining,
-        };
-  }
   FormulaMut.FunctionList['FILTER'] = [
     FormulaMut.ArrayShapeFunctions,
     -2,
