@@ -6,6 +6,19 @@ with the original 2007–2010 development log preserved verbatim at the bottom.
 
 
 ==============================================================================
+v3.3.1 — 2026-12-27
+==============================================================================
+
+- Check all 260 original Bend laws with AnTT using bend2rattle 0.5.0. Bind
+  57 handwritten proofs to the generated statements; no runtime changes.
+- Check the generated formula-reference JavaScript against its Bend kernel
+  and require two named spill/pivot mutation refutations in both the Bend
+  workflow and the release gate.
+- Test color-channel dragging, palette selection and grayscale selection
+  without changing the popup implementation or the mutation threshold.
+
+
+==============================================================================
 v3.3.0 — 2026-12-27
 ==============================================================================
 

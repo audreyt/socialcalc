@@ -7,6 +7,10 @@ formatting, sheet commands, save/load support, and the UI used by
 
 See it in action at [ethercalc.net](https://ethercalc.net/).
 
+Version **3.3.1** adds independent checks for all 260 Bend kernel laws and
+the generated formula-reference JavaScript. The runtime and public API are
+unchanged from the 3.3.0 tag. The proof tools are not required by consumers.
+
 ## Install and requirements
 
 ```bash
