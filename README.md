@@ -621,7 +621,10 @@ After approval, the job verifies a fresh download against the approved identity
 and tarball SHA-256 before staging the draft. Before npm Trusted Publishing
 (OIDC, no stored token), it rechecks the live tag and GitHub's stored SHA-256
 for the raw `.tgz` and manifest; matching unpacked contents alone is not enough.
-It then verifies release immutability and smoke-tests the registry install.
+It then verifies release immutability and checks npm's `latest` metadata every
+30 seconds for 15 minutes before the first registry install. If propagation
+takes longer, do not publish again. Once `npm view socialcalc version` shows
+the new version, run `node scripts/verify-registry-smoke.mjs <version>`.
 The workflow header lists the required repository and npm settings.
 
 The blocking audit rejects high/critical findings (currently 0 high, 0
