@@ -21,7 +21,7 @@ jobs:
   bend:
     name: Bend proofs + generated core
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       # actions/checkout v4.3.0
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
@@ -51,5 +51,5 @@ jobs:
           vp exec node scripts/install-bend.mjs "$RUNNER_TEMP/bend-bin"
           echo "$RUNNER_TEMP/bend-bin" >> "$GITHUB_PATH"
 
-      - name: Verify Bend proofs and generated core
-        run: vp run core:check
+      - name: Verify Bend, formula JS, AnTT proofs and mutation witnesses
+        run: sh scripts/check-bend-ci.sh

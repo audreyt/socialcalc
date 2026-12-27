@@ -103,7 +103,7 @@ jobs:
     name: core quality gates + blocking high-severity audit
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     outputs:
       version: ${{ steps.version.outputs.version }}
       artifact-name: ${{ steps.version.outputs.artifact-name }}
@@ -195,8 +195,8 @@ jobs:
           vp exec node scripts/install-bend.mjs "$RUNNER_TEMP/bend-bin"
           echo "$RUNNER_TEMP/bend-bin" >> "$GITHUB_PATH"
 
-      - name: Verify Bend proofs and generated core
-        run: vp run core:check
+      - name: Verify Bend, formula JS, AnTT proofs and mutation witnesses
+        run: sh scripts/check-bend-ci.sh
 
       - name: Dependency audit — high/critical (blocking)
         run: |
