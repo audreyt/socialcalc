@@ -6,6 +6,17 @@ with the original 2007–2010 development log preserved verbatim at the bottom.
 
 
 ==============================================================================
+v3.3.2 — 2026-12-27
+==============================================================================
+
+- Preserve the top-left pivot header in saved sheets, CSV exports and
+  clipboard ranges. A freshly loaded sheet no longer needs a pivot refresh
+  to display that header. The save format and public API are unchanged.
+- Build AnTT with its pinned Rust nightly on a cold cache. Use Rust 1.94.0
+  only for the comparison targets.
+
+
+==============================================================================
 v3.3.1 — 2026-12-27
 ==============================================================================
 
