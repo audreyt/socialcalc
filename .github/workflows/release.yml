@@ -9,14 +9,14 @@ name: Release
 #                     tests, test credibility guard, Dafny verification, Lean
 #                     generation, Bend core verification, blocking high/critical
 #                     dependency audit.
-#   coverage          source-attributed coverage (`vp run test:coverage`),
-#                     enforces the per-file/global floors in vite.config.ts.
+#   coverage          merged coverage (`vp run test:coverage:merged`),
+#                     enforces the per-file/global floors.
 #                     Uploads coverage/lcov-report + lcov.info even when a
 #                     threshold fails, so the enforced number stays
 #                     reviewable without a local re-run.
 #   mutation          reusable `mutation.yml` full-scope workflow: discovers
-#                     all 13 shipping modules from `ALL_MUTATE_FILES`, runs
-#                     one fail-fast-disabled matrix leg per module, uploads
+#                     all shipping modules from `ALL_MUTATE_FILES`, runs
+#                     the fail-fast-disabled matrix (including shards), uploads
 #                     each JSON report, then hard-fails unless every report
 #                     and every measured/passing baseline is present.
 #   playwright        real-browser suite across Chromium/Firefox/WebKit
@@ -37,10 +37,10 @@ name: Release
 # and uploads that one tarball plus its
 # integrity manifest and the audit snapshot as a single build artifact.
 #
-# Because `package` requires every one of the five gate jobs to succeed,
-# and `publish` requires `package`, a red result anywhere in core/coverage/
-# mutation/playwright/ethercalc-canary makes npm publish impossible for
-# that tag — not merely discouraged, structurally unreachable.
+# Tag pushes and blank tag dispatches validate candidates. To promote,
+# dispatch this workflow on the same tag with confirm=PUBLISH and the
+# successful tag push's candidate_run_id. Only preflight and publish run;
+# neither repacks. A manual validation run is never a promotion source.
 #
 # This workflow never publishes to npm on tag push. The manually-dispatched
 # `publish` job is wired for npm Trusted Publishing (OIDC, no stored
@@ -73,12 +73,8 @@ name: Release
 # staging/verification never triggers the npm side effect at all — npm
 # publish is irreversible, draft-release asset staging is not.
 #
-# Every `release` (core/coverage/mutation/playwright/ethercalc-canary/
-# package) and `publish` job additionally requires a real tag ref
-# (github.ref_type == 'tag', double-checked with a `refs/tags/v*` shell
-# guard) so a `workflow_dispatch` run against a branch that happens to be
-# named e.g. "v3.1.0" can never be mistaken for a release/publish of that
-# version.
+# scripts/release.mjs requires an exact refs/tags/v<package version> and
+# verifies the live tag binding, including annotated tags, before publishing.
 
 on:
   push:
@@ -87,9 +83,19 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type "PUBLISH" to allow the gated npm publish job to run for the dispatched tag'
+        description: 'Type "PUBLISH" to promote; leave both inputs blank for validation only'
+        type: string
         required: false
         default: ""
+      candidate_run_id:
+        description: "Successful Release tag push run ID (required for PUBLISH)"
+        type: string
+        required: false
+        default: ""
+
+env:
+  CONFIRM: ${{ inputs.confirm }}
+  CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
 
 permissions:
   contents: read
@@ -99,14 +105,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  core:
-    name: core quality gates + blocking high-severity audit
-    if: github.ref_type == 'tag'
+  candidate:
+    name: validate candidate tag
+    if: >-
+      github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') &&
+      ((github.event_name == 'push' && !github.event.deleted) ||
+      (github.event_name == 'workflow_dispatch' && inputs.confirm == '' && inputs.candidate_run_id == ''))
     runs-on: ubuntu-latest
-    timeout-minutes: 50
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      artifact-name: ${{ steps.version.outputs.artifact-name }}
+    timeout-minutes: 5
     steps:
       - name: Checkout tag commit (exact SHA, no mutable ref)
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
@@ -115,22 +121,20 @@ jobs:
           persist-credentials: false
 
       - name: Resolve and validate release version
-        id: version
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" != "tag" || "$GITHUB_REF" != refs/tags/v* ]]; then
-            echo "::error::GITHUB_REF ($GITHUB_REF, ref_type=$GITHUB_REF_TYPE) is not a version tag (refs/tags/v*); refusing to resolve a release version"
-            exit 1
-          fi
-          TAG="${{ github.ref_name }}"
-          VERSION="${TAG#v}"
-          PKG_VERSION="$(node -p "require('./package.json').version")"
-          if [ "$VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::tag $TAG (version $VERSION) does not match package.json version $PKG_VERSION"
-            exit 1
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "artifact-name=socialcalc-release-$VERSION" >> "$GITHUB_OUTPUT"
+        run: node scripts/release.mjs candidate
+
+  core:
+    needs: candidate
+    name: core quality gates + blocking high-severity audit
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout tag commit (exact SHA, no mutable ref)
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@e1609b468742ba9232ce5e12b3a77bdf14495277 # v1.1.0
@@ -213,6 +217,7 @@ jobs:
           vp pm audit --level high
 
   coverage:
+    needs: candidate
     name: source-attributed coverage
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
@@ -261,7 +266,7 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo "### Coverage report — ${{ github.ref_name }} @ ${{ github.sha }}"
+            echo "### Coverage report — $GITHUB_REF_NAME @ $GITHUB_SHA"
             echo '```'
             awk '/Coverage report from v8/,/^=+$/' coverage-output.log || true
             echo '```'
@@ -286,10 +291,12 @@ jobs:
     with:
       scope: full
       enforce_release: true
+    needs: candidate
     permissions:
       contents: read
 
   playwright:
+    needs: candidate
     name: browser matrix (Chromium/Firefox/WebKit)
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
@@ -335,6 +342,7 @@ jobs:
           retention-days: 7
 
   ethercalc-canary:
+    needs: candidate
     name: pinned EtherCalc candidate-tarball canary
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
@@ -363,9 +371,6 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      version: ${{ needs.core.outputs.version }}
-      artifact-name: ${{ needs.core.outputs.artifact-name }}
     steps:
       - name: Checkout tag commit (exact SHA, no mutable ref)
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
@@ -385,11 +390,10 @@ jobs:
         run: vp run test:package-contract
 
       - name: Pack twice and byte-compare (refuse a non-deterministic build)
-        id: pack
         run: |
           set -euo pipefail
           mkdir -p dist-release
-          VERSION="${{ needs.core.outputs.version }}"
+          VERSION="${GITHUB_REF_NAME#v}"
           FIRST="dist-release/socialcalc-$VERSION.pack1.tgz"
           SECOND="dist-release/socialcalc-$VERSION.pack2.tgz"
           vp pm pack --out "$FIRST"
@@ -414,31 +418,10 @@ jobs:
           done
           rm -f "$MEMBERS"
           echo "Pack is deterministic (sha256=$SHA1 both times); retained one tarball."
-          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
 
-      - name: Record SHA-256 and npm integrity hash
-        run: |
-          set -euo pipefail
-          TARBALL="${{ steps.pack.outputs.tarball }}"
-          SHA256="$(sha256sum "$TARBALL" | awk '{print $1}')"
-          INTEGRITY="sha512-$(openssl dgst -sha512 -binary "$TARBALL" | openssl base64 -A)"
-          MANIFEST="${TARBALL}.integrity.json"
-          cat > "$MANIFEST" <<EOF
-          {
-            "file": "$(basename "$TARBALL")",
-            "sha256": "$SHA256",
-            "integrity": "$INTEGRITY",
-            "tag": "${{ github.ref_name }}",
-            "commit": "${{ github.sha }}"
-          }
-          EOF
-          {
-            echo "### Release artifact"
-            echo "- tarball: \`$(basename "$TARBALL")\`"
-            echo "- sha256: \`$SHA256\`"
-            echo "- integrity: \`$INTEGRITY\`"
-            echo "- pack determinism: verified identical across two independent \`vp pm pack\` runs"
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Record release candidate provenance
+        id: record
+        run: node scripts/release.mjs record
 
       - name: Dependency audit — moderate snapshot (recorded, non-blocking)
         run: |
@@ -463,7 +446,7 @@ jobs:
       - name: Upload the one exact release artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ${{ needs.core.outputs.artifact-name }}
+          name: ${{ steps.record.outputs.artifact-name }}
           path: |
             dist-release/*.tgz
             dist-release/*.integrity.json
@@ -471,116 +454,54 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  publish:
-    name: npm trusted publish (manual, gated — never runs on tag push)
-    needs: package
-    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && inputs.confirm == 'PUBLISH'
+  # A partial or malformed request must fail, not fall back to building.
+  # Verify the full archive before approval. Only identity and hashes cross
+  # the job boundary; the publish runner must verify a fresh download.
+  preflight:
+    name: verify selected tag push before requesting approval
+    if: github.event_name == 'workflow_dispatch' && (inputs.confirm != '' || inputs.candidate_run_id != '')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: npm-publish
+    timeout-minutes: 5
     permissions:
-      contents: write
-      id-token: write
+      contents: read
+      actions: read
+    outputs:
+      identity: ${{ steps.check.outputs.identity }}
+      sha256: ${{ steps.check.outputs.sha256 }}
     steps:
-      - name: Assert dispatch targeted a real release tag
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" != "tag" || "$GITHUB_REF" != refs/tags/v* ]]; then
-            echo "::error::publish must be dispatched against a real vX.Y.Z tag ref (got ref_type=$GITHUB_REF_TYPE ref=$GITHUB_REF)"
-            exit 1
-          fi
-
-      # Needed for scripts/verify-registry-smoke.mjs + scripts/lib/
-      # sheet-smoke.mjs (the registry-smoke step) — a plain checkout, no
-      # build/install: those two files have zero dependencies of their own.
       - name: Checkout tag commit (exact SHA, no mutable ref)
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Verify requested tag push, ZIP, manifest and packed bytes before approval
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs preflight
 
-      - name: Download the one exact release artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+  publish:
+    name: npm trusted publish (manual, gated — never runs on tag push)
+    needs: preflight
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' &&
+      startsWith(github.ref, 'refs/tags/v') && inputs.confirm == 'PUBLISH' && inputs.candidate_run_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm-publish
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+    env:
+      APPROVED_IDENTITY: ${{ needs.preflight.outputs.identity }}
+      APPROVED_SHA256: ${{ needs.preflight.outputs.sha256 }}
+    steps:
+      - name: Checkout tag commit (exact SHA, no mutable ref)
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
         with:
-          name: ${{ needs.package.outputs.artifact-name }}
-          path: dist-release
-
-      # Every check here runs BEFORE any side effect (draft release
-      # creation or npm publish) below. sha256/integrity alone only prove
-      # the bytes weren't corrupted in transit between jobs; they do NOT
-      # prove this artifact was built for THIS tag/commit/version — a
-      # manifest could be internally self-consistent (its own sha256 field
-      # matches its own paired tarball) while still being the artifact
-      # from a completely different, unrelated tag if e.g. artifact
-      # retention/naming ever got confused. The tag/commit/file/version
-      # cross-checks close that gap.
-      - name: Verify downloaded artifact integrity and provenance
-        id: verify
-        shell: bash
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          cd dist-release
-          tgz_files=(*.tgz)
-          manifest_files=(*.integrity.json)
-          if [ "${#tgz_files[@]}" -ne 1 ]; then
-            echo "::error::expected exactly one .tgz in the downloaded artifact, found ${#tgz_files[@]}"
-            exit 1
-          fi
-          if [ "${#manifest_files[@]}" -ne 1 ]; then
-            echo "::error::expected exactly one .integrity.json in the downloaded artifact, found ${#manifest_files[@]}"
-            exit 1
-          fi
-          TARBALL="${tgz_files[0]}"
-          MANIFEST="${manifest_files[0]}"
-
-          RECORDED_FILE="$(node -p "require('./$MANIFEST').file")"
-          RECORDED_TAG="$(node -p "require('./$MANIFEST').tag")"
-          RECORDED_COMMIT="$(node -p "require('./$MANIFEST').commit")"
-          RECORDED_SHA256="$(node -p "require('./$MANIFEST').sha256")"
-          RECORDED_INTEGRITY="$(node -p "require('./$MANIFEST').integrity")"
-
-          if [ "$RECORDED_FILE" != "$TARBALL" ]; then
-            echo "::error::manifest \"file\" ($RECORDED_FILE) does not match the actual downloaded tarball name ($TARBALL)"
-            exit 1
-          fi
-          if [ "$RECORDED_TAG" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::manifest \"tag\" ($RECORDED_TAG) does not match this run's tag ($GITHUB_REF_NAME) — artifact was built for a different release"
-            exit 1
-          fi
-          if [ "$RECORDED_COMMIT" != "$GITHUB_SHA" ]; then
-            echo "::error::manifest \"commit\" ($RECORDED_COMMIT) does not match this run's commit ($GITHUB_SHA) — artifact was built from a different commit"
-            exit 1
-          fi
-
-          ACTUAL_SHA256="$(sha256sum "$TARBALL" | awk '{print $1}')"
-          ACTUAL_INTEGRITY="sha512-$(openssl dgst -sha512 -binary "$TARBALL" | openssl base64 -A)"
-          if [ "$ACTUAL_SHA256" != "$RECORDED_SHA256" ]; then
-            echo "::error::sha256 mismatch for $TARBALL: recorded $RECORDED_SHA256, actual $ACTUAL_SHA256"
-            exit 1
-          fi
-          if [ "$ACTUAL_INTEGRITY" != "$RECORDED_INTEGRITY" ]; then
-            echo "::error::integrity mismatch for $TARBALL: recorded $RECORDED_INTEGRITY, actual $ACTUAL_INTEGRITY"
-            exit 1
-          fi
-
-          mkdir -p /tmp/publish-verify-extract
-          tar -xzf "$TARBALL" -C /tmp/publish-verify-extract
-          TARBALL_PKG_VERSION="$(node -p "require('/tmp/publish-verify-extract/package/package.json').version")"
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          if [ "$TARBALL_PKG_VERSION" != "$TAG_VERSION" ]; then
-            echo "::error::tarball's package.json version ($TARBALL_PKG_VERSION) does not match the tag's version ($TAG_VERSION)"
-            exit 1
-          fi
-
-          echo "Verified $TARBALL: file/tag/commit match this run, sha256+integrity match the manifest, packed package.json version ($TARBALL_PKG_VERSION) matches the tag."
-          {
-            echo "tarball-path=./dist-release/$TARBALL"
-            echo "tarball-name=$TARBALL"
-            echo "manifest-path=./dist-release/$MANIFEST"
-            echo "manifest-name=$MANIFEST"
-            echo "sha256=$ACTUAL_SHA256"
-          } >> "$GITHUB_OUTPUT"
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Setup Node (npm >= 11.5.1 required for OIDC trusted publishing)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -588,69 +509,55 @@ jobs:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
-      # Draft-first, matching GitHub's documented immutable-release flow:
-      # create the release as a draft, attach the exact already-verified
-      # tarball + manifest, and verify the uploaded asset's content —
-      # ALL before `npm publish` runs below. `--verify-tag` additionally
-      # requires the tag to already exist and match this run's commit,
-      # refusing to create a release against a stale/wrong tag.
+      - name: Recheck provenance and verify exact artifact ID, ZIP digest, manifest and packed version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs verify
+
+      # --verify-tag checks existence, not the commit. The verifier above
+      # independently resolves the live tag to the dispatched SHA.
       - name: Create DRAFT GitHub Release with the exact verified tarball + manifest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "${{ github.ref_name }}" \
+          gh release create "$GITHUB_REF_NAME" \
             --draft \
             --verify-tag \
-            "${{ steps.verify.outputs.tarball-path }}" \
-            "${{ steps.verify.outputs.manifest-path }}" \
-            --title "${{ github.ref_name }}" \
-            --notes "Publishing socialcalc@${{ needs.package.outputs.version }} to npm. Tarball sha256: ${{ steps.verify.outputs.sha256 }}."
+            "$TARBALL" "$TARBALL.integrity.json" \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Publishing socialcalc@${GITHUB_REF_NAME#v} to npm. Tarball sha256: $APPROVED_SHA256."
 
-      # GitHub Releases does NOT guarantee byte-for-byte preservation of
-      # uploaded gzip tarball (.tgz) assets — it can normalize/recompress
-      # them on the release-asset storage path, so the downloaded bytes can
-      # differ from the uploaded bytes even though the underlying package
-      # content is identical. A raw whole-file sha256sum comparison of a
-      # round-tripped .tgz asset is therefore an unreliable gate that fires
-      # on innocent recompression.
-      #
-      # Instead, we extract the downloaded draft asset and compare its
-      # package/ directory tree byte-for-byte against the already-verified
-      # local tarball (extracted to /tmp/publish-verify-extract by the step
-      # above). This verifies that the same package content was attached to
-      # the release, while being robust to gzip-level recompression. The
-      # npm publish below still uses the local, Actions-artifact-verified
-      # tarball — not the downloaded draft asset — so the security property
-      # (publishing exactly what was integrity-verified) is fully preserved.
-      - name: Verify the draft release asset's content before publishing to npm
+      # Compare tar streams without extracting arbitrary members. Also require
+      # GitHub's stored asset digests to match the exact compressed bytes and
+      # manifest. A missing digest or an incomplete upload blocks npm.
+      - name: Verify draft content and GitHub asset SHA-256 before publishing to npm
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p draft-asset-check
-          gh release download "${{ github.ref_name }}" \
-            --pattern "${{ steps.verify.outputs.tarball-name }}" \
+          gh release download "$GITHUB_REF_NAME" \
+            --pattern "${TARBALL##*/}" \
+            --pattern "${TARBALL##*/}.integrity.json" \
             --dir draft-asset-check
-          mkdir -p /tmp/draft-asset-extract
-          tar -xzf "draft-asset-check/${{ steps.verify.outputs.tarball-name }}" -C /tmp/draft-asset-extract
-          if ! diff -r /tmp/publish-verify-extract/package /tmp/draft-asset-extract/package; then
-            echo "::error::draft release asset content differs from the locally-verified tarball — the uploaded asset does not match the package being published"
-            exit 1
-          fi
-          echo "Draft release asset content verified: extracted package/ tree matches the locally-verified tarball."
+          cmp "$TARBALL.integrity.json" "draft-asset-check/${TARBALL##*/}.integrity.json"
+          gzip -dc "$TARBALL" > "$RUNNER_TEMP/local.tar"
+          gzip -dc "draft-asset-check/${TARBALL##*/}" > "$RUNNER_TEMP/draft.tar"
+          cmp "$RUNNER_TEMP/local.tar" "$RUNNER_TEMP/draft.tar"
+          node scripts/release.mjs recheck
 
       # The one irreversible step in this job. Everything above only
       # staged/verified a draft GitHub Release (freely deletable); nothing
       # below can be un-published from npm on a later failure, so nothing
       # that could still fail runs before this except pure verification.
       - name: Publish exact verified tarball with provenance (OIDC, no token secret)
-        run: npm publish "${{ steps.verify.outputs.tarball-path }}" --provenance
+        run: npm publish "$TARBALL" --provenance
 
       - name: Publish the draft GitHub Release (immutability locks in here, if the repo setting is enabled)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "${{ github.ref_name }}" --draft=false
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false
 
       # Confirms prerequisite 3 from this file's header comment (Settings
       # -> General -> Releases -> "Enable release immutability") was
@@ -666,17 +573,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          IMMUTABLE="$(gh api "repos/${{ github.repository }}/releases/tags/${{ github.ref_name }}" --jq '.immutable')"
+          IMMUTABLE="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq '.immutable')"
           if [ "$IMMUTABLE" != "true" ]; then
-            echo "::error::published release ${{ github.ref_name }} came back with immutable=$IMMUTABLE, not true. The npm package IS published (this cannot be undone). Fix: enable Settings -> General -> Releases -> \"Enable release immutability\" for this repository (applies to future releases only), then re-tag or otherwise ensure this release's supply-chain evidence is trusted through another channel."
+            echo "::error::published release $GITHUB_REF_NAME came back with immutable=$IMMUTABLE, not true. The npm package IS published (this cannot be undone). Fix: enable Settings -> General -> Releases -> \"Enable release immutability\" for this repository (applies to future releases only), then re-tag or otherwise ensure this release's supply-chain evidence is trusted through another channel."
             exit 1
           fi
-          echo "Confirmed: release ${{ github.ref_name }} is immutable."
+          echo "Confirmed: release $GITHUB_REF_NAME is immutable."
 
       - name: Registry smoke — fresh install of the just-published version (real command/formula/save-load, all three delivery paths)
         run: |
           set -euo pipefail
-          PKG_VERSION="${{ needs.package.outputs.version }}"
+          PKG_VERSION="${GITHUB_REF_NAME#v}"
           # npm's registry is eventually consistent immediately after
           # publish; poll briefly rather than assuming instant visibility.
           for attempt in $(seq 1 10); do

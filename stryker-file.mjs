@@ -22,8 +22,11 @@
 // renamed, or a source file changes what it actually exercises.
 
 import { spawn } from "node:child_process";
-import { resolve, relative, basename } from "node:path";
-import { existsSync } from "node:fs";
+import { resolve, relative, basename, dirname } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const projectRoot = dirname(fileURLToPath(import.meta.url));
 
 // -- Shared test groups -------------------------------------------------
 
@@ -462,14 +465,14 @@ export const testsByFile = {
 // removed. A missing path must never silently turn a matrix leg into an
 // empty/irrelevant test run.
 for (const [file, tests] of Object.entries(testsByFile)) {
-  const sourcePath = resolve("js", file);
+  const sourcePath = resolve(projectRoot, "js", file);
   if (!existsSync(sourcePath))
     throw new Error(`mutation source mapping points to missing file: ${sourcePath}`);
   if (!Array.isArray(tests) || tests.length === 0) {
     throw new Error(`mutation source mapping has no tests: ${file}`);
   }
   for (const test of tests) {
-    if (!existsSync(resolve(test)))
+    if (!existsSync(resolve(projectRoot, test)))
       throw new Error(`mutation test mapping points to missing file: ${test}`);
   }
 }
@@ -481,37 +484,65 @@ for (const [file, tests] of Object.entries(testsByFile)) {
 // from, or silently omit, an entry in the test-ownership map above.
 export const ALL_MUTATE_FILES = Object.keys(testsByFile).map((f) => `js/${f}`);
 
-// Release-matrix shards for modules whose full-module CI wall-clock exceeds
-// GitHub-hosted runners' hard 6h job cap (timeout-minutes: 360 cannot be
-// raised). Counts and split lines come from mutant *line* distributions
-// (instrumenter / fresh mutation.json), not raw LOC, so each shard is
-// roughly equal work. Contiguous, non-overlapping ranges cover 1..EOF.
-//
-// Evidence (release run 29856287808 on SHA 5293923):
-//   formula1.ts: 13555/13768 tested at 5h58m (~45m remaining → ~6h43m full).
-//     2 shards × ~6884 mutants ≈ 3.4h projected CI each (under 4h target).
-//   socialcalc-3.ts: 11746/11789 at 5h58m (~9m remaining → ~6h07m full).
-//     3 shards × ~3930 mutants ≈ 2.0h projected each — extra margin under
-//     multi-leg CPU contention (spreadsheetcontrol finished 4303 in 4h40m).
-//
-// Shard-count or split-line changes require a fresh full-module baseline
-// measurement; floors stay Math.floor of the measured full-module score and
-// baselines remain keyed by module (not by shard).
-export const MUTATION_SHARDS = {
-  "js/formula1.ts": [
-    // Current exact measurement (2026-07-23 owned-test map): 13,766 merged
-    // mutants from shard reports 6,879 (1-7073) + 6,887 (7074-14064). Not the
-    // older ~6884 balancing estimate / 13,768 candidate-run instrumenter count.
-    { shard: 1, startLine: 1, endLine: 7073 },
-    { shard: 2, startLine: 7074, endLine: 14064 },
-  ],
-  "js/socialcalc-3.ts": [
-    // 11789 report mutants; splits 3858/7828 → 3933 + 3929 + 3927.
-    { shard: 1, startLine: 1, endLine: 3858 },
-    { shard: 2, startLine: 3859, endLine: 7828 },
-    { shard: 3, startLine: 7829, endLine: 11084 },
-  ],
+// Successful legs of run 52042536630 (not a passing release). Weight each
+// current mutant by its matched duration (0 when untimed, old leg mean for
+// new identities), normalized to that leg's wall minutes. Minimize squared
+// imbalance at cuts crossed by NO whole-file mutant: Stryker requires the
+// entire node inside a range. Old cuts 3858/7828/7073 lost six mutants.
+// Minutes below are scheduling estimates, never scores or release evidence.
+// socialcalc-3: 73.6 + 196.2 + 77.2 min → 2+4+2 legs, optimized jointly.
+// Editor: 179.8; control: 93.7; constants: 65.0. Keep formula1's two short
+// legs (43.8/24.2), moving its cut just past the 7046–7091 block.
+const shardPlan = {
+  "js/socialcalc-3.ts": {
+    cuts: [2760, 5743, 7000, 7243, 7505, 7668, 8008],
+    minutes: [43.2, 44.3, 37.3, 34.7, 36.5, 46.8, 78.1, 26.1],
+  },
+  "js/socialcalctableeditor.ts": {
+    cuts: [1376, 3749, 5813],
+    minutes: [43.2, 41.2, 45.7, 49.6],
+  },
+  "js/socialcalcspreadsheetcontrol.ts": { cuts: [1857], minutes: [61.2, 32.5] },
+  "js/socialcalcconstants.ts": { cuts: [1166], minutes: [58.2, 6.8] },
+  "js/formula1.ts": { cuts: [7091], minutes: [43.8, 24.2] },
 };
+
+export const MUTATION_SHARDS = Object.fromEntries(
+  Object.entries(shardPlan).map(([file, { cuts, minutes }]) => {
+    const eof = readFileSync(resolve(projectRoot, file), "utf8").split("\n").length;
+    const shards = [...cuts, eof].map((endLine, i) => ({
+      shard: i + 1,
+      startLine: i === 0 ? 1 : cuts[i - 1] + 1,
+      endLine,
+    }));
+    const check = validateShardRanges(shards, eof);
+    if (!check.ok || shards.length !== minutes.length || !ALL_MUTATE_FILES.includes(file)) {
+      throw new Error(
+        `Invalid shard plan for ${file}: ${check.detail ?? "check target and costs"}`,
+      );
+    }
+    return [file, shards];
+  }),
+);
+
+// Short unsplit jobs from the same run. No successful popup timing: leave
+// it unestimated, not dropped. Matrix ordering is a hint, not a wall SLA.
+const shortMinutes = {
+  formatnumber2: 8.6,
+  socialcalcviewer: 7.2,
+  "formula-ref": 7.2,
+  chart: 6.6,
+  "formula-parse": 5.7,
+  pivot: 3.5,
+  "formula-operand": 3.4,
+  workbook: 2,
+  socialcalcdatavalidation: 1.3,
+  "workbook-ui": 0.7,
+};
+
+function estimatedMinutes(leg) {
+  return shardPlan[leg.file]?.minutes[Number(leg.shard) - 1] ?? shortMinutes[leg.slug] ?? 0;
+}
 
 /** @returns {Array<{shard: number, startLine: number, endLine: number}> | null} */
 export function shardsForModule(file) {
@@ -542,7 +573,7 @@ export function mutationMatrixLegs() {
       });
     }
   }
-  return legs;
+  return legs.sort((a, b) => estimatedMinutes(b) - estimatedMinutes(a));
 }
 
 /** Validate declared shard ranges: contiguous, non-overlapping, cover 1..eofLine. */
@@ -590,7 +621,7 @@ export function validateShardRanges(shards, eofLine) {
 
 // Bump when the mutation runner/build lifecycle changes in a way Stryker's
 // source/test diff cannot detect. This prevents reuse of incompatible results.
-export const MUTATION_CACHE_SCHEMA = "build-once-v1";
+export const MUTATION_CACHE_SCHEMA = "timing-sequencer-v2";
 
 export function mutationIncrementalFile(scope, range) {
   const rangeSuffix = range ? `-partial-${range.replaceAll(/[^0-9A-Za-z_-]/gu, "-")}` : "";
