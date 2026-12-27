@@ -42,29 +42,43 @@ beforeEach(() => {
   ]) {
     copyFileSync(join(root, path), join(cwd, path));
   }
+  // Keep a real process and exit status per leg, but don't boot Node 29 times.
+  // Record the actual inputs and resolve them together below. Reject leaked
+  // overrides here, before any report can enter the real release gate.
   writeFileSync(
     join(cwd, "vp"),
-    `#!/usr/bin/env node
-const {appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} = require('node:fs');
-const {basename, dirname, join} = require('node:path');
-(async () => {
-  if (process.argv.slice(2, 5).join(' ') !== 'exec stryker run' || process.argv.includes('--inPlace')) process.exit(2);
-  const {default: config} = await import('./stryker.config.mjs');
-  if (existsSync(config.incrementalFile)) throw Error('stale incremental input: ' + config.incrementalFile);
-  const output = config.jsonReporter.fileName;
-  const slug = basename(dirname(output));
-  appendFileSync('legs.jsonl', JSON.stringify([slug, config.mutate, JSON.parse(process.env.SOCIALCALC_MUTATION_TESTS)]) + '\\n');
-  const fixture = join('fixtures', slug + '.json');
-  if (existsSync(fixture)) {
-    mkdirSync(dirname(output), {recursive: true});
-    const report = JSON.parse(readFileSync(fixture));
-    report.config = {mutate: config.mutate, incrementalFile: config.incrementalFile};
-    writeFileSync(output, JSON.stringify(report));
-  }
-  if (slug === process.env.FAIL_SLUG) process.exitCode = 23;
-})();
+    `#!/bin/sh
+set -eu
+[ "$#" = 3 ] && [ "$*" = 'exec stryker run' ] || exit 2
+[ -z "\${MUTATE_SCOPE+x}\${MUTATE_PARTIAL_RANGE+x}\${MUTATE_TESTS+x}\${SOCIALCALC_MUTATION_TESTS+x}" ] || exit 3
+base=\${MUTATE_TARGET##*/}
+slug=\${base%.ts}\${MUTATE_SHARD:+-shard-$MUTATE_SHARD}
+[ ! -e "${mutationIncrementalFile("$slug")}" ] || exit 4
+printf '%s|%s|%s|%s\\n' "$slug" "$MUTATE_TARGET" "$MUTATE_SHARD" "$MUTATE_SHARD_RANGE" >> calls
+if [ -f "fixtures/$slug.json" ]; then
+  mkdir -p "reports/mutation/$slug"
+  cp "fixtures/$slug.json" "reports/mutation/$slug/mutation.json"
+fi
+if [ "$slug" = "\${FAIL_SLUG-}" ]; then exit 23; fi
 `,
     { mode: 0o755 },
+  );
+  put(
+    join(cwd, "resolve-legs.mjs"),
+    `import {readFileSync} from 'node:fs';
+import {strict as assert} from 'node:assert';
+import {mutationIncrementalFile} from './stryker-file.mjs';
+const original = {...process.env};
+for (const key of ['MUTATE_SCOPE', 'MUTATE_PARTIAL_RANGE', 'MUTATE_TESTS', 'SOCIALCALC_MUTATION_TESTS']) delete original[key];
+for (const row of readFileSync('calls', 'utf8').trimEnd().split('\\n')) {
+  const [slug, MUTATE_TARGET, MUTATE_SHARD, MUTATE_SHARD_RANGE] = row.split('|');
+  process.env = {...original, MUTATE_TARGET, MUTATE_SHARD, MUTATE_SHARD_RANGE};
+  const {default: config} = await import('./stryker.config.mjs?leg=' + slug);
+  assert.equal(config.jsonReporter.fileName, 'reports/mutation/' + slug + '/mutation.json');
+  assert.equal(config.incrementalFile, mutationIncrementalFile(slug));
+  console.log(JSON.stringify([slug, config.mutate, JSON.parse(process.env.SOCIALCALC_MUTATION_TESTS)]));
+}
+`,
   );
   // Tiny programs at the real cut lines let the actual asynchronous release
   // gate independently instrument every fixture. Preserve the original score
@@ -129,6 +143,25 @@ function run(env: NodeJS.ProcessEnv = {}) {
     env: { ...process.env, ...env, PATH: `${cwd}${delimiter}${process.env.PATH}` },
   });
   if (result.error) throw result.error;
+  const resolved = spawnSync(process.execPath, ["resolve-legs.mjs"], {
+    cwd,
+    encoding: "utf8",
+    timeout: 20_000,
+  });
+  if (resolved.error) throw resolved.error;
+  expect(resolved.status, resolved.stderr + result.stderr).toBe(0);
+  expect(
+    resolved.stdout
+      .trimEnd()
+      .split("\n")
+      .map((row) => JSON.parse(row)),
+  ).toEqual(
+    legs.map(({ file, slug, range }) => [
+      slug,
+      [range ? `${file}:${range}` : file],
+      ownedTests.get(basename(file)),
+    ]),
+  );
   return { status: result.status, log: result.stdout + result.stderr };
 }
 
@@ -144,14 +177,6 @@ test("runs the release legs in order with their full owned tests despite explora
     GITHUB_ACTIONS: "true",
   });
   expect(result.status, result.log).toBe(0);
-  const recorded = readFileSync(join(cwd, "legs.jsonl"), "utf8").trimEnd().split("\n");
-  expect(recorded.map((row) => JSON.parse(row))).toEqual(
-    legs.map(({ file, slug, range }) => [
-      slug,
-      [range ? `${file}:${range}` : file],
-      ownedTests.get(basename(file)),
-    ]),
-  );
 });
 
 test("zero-exit legs cannot hide missing local shards, insufficient counts or a merged score regression", () => {
@@ -169,6 +194,10 @@ test("zero-exit legs cannot hide missing local shards, insufficient counts or a 
   put(
     join(cwd, "fixtures", `${unsharded}.json`),
     JSON.stringify({
+      config: {
+        mutate: ["js/workbook-ui.ts"],
+        incrementalFile: mutationIncrementalFile(unsharded),
+      },
       files: {
         "js/workbook-ui.ts": { mutants: [{ id: 1, mutatorName: "Fixture", status: "Killed" }] },
       },
