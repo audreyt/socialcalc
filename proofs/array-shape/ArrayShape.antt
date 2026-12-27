@@ -1,0 +1,121 @@
+-- Preserve the binder order emitted for each law by b2r, including
+-- the output-first signature of choose_all_in_bounds.
+use Rattle.array_shape.specs as specs
+from RattleGenerated.Prelude use Bool, false, leb, ltb, true, ℕ, ◌&&◌, ◌+◌, ◌≡◌
+from std.Path use ap, ap₂, refl, sym, ◌∙◌
+
+-- CHOOSE stores the successful prefix backwards. Reverse it directly
+-- onto the specified suffix; a failure in either part aborts the result.
+unfoldable pub finish : specs.MaybeListNat → specs.MaybeListNat → specs.MaybeListNat
+finish specs.NoneListNat _ = specs.NoneListNat
+finish (specs.SomeListNat acc) specs.NoneListNat = specs.NoneListNat
+finish (specs.SomeListNat acc) (specs.SomeListNat xs) =
+    specs.SomeListNat (specs.List_reverse_go_Nat acc xs)
+
+pub finish-step : (acc : specs.ListNat) (pick : specs.MaybeNat) (suffix : specs.MaybeListNat)
+    → finish (specs.choose_indices_acc pick (specs.SomeListNat acc)) suffix
+      ≡ finish (specs.SomeListNat acc) (specs.spec_cons_maybe pick suffix)
+unfolding finish specs.choose_indices_acc specs.spec_cons_maybe specs.List_reverse_go_Nat
+finish-step acc specs.NoneNat suffix = refl
+finish-step acc (specs.SomeNat i) specs.NoneListNat = refl
+finish-step acc (specs.SomeNat i) (specs.SomeListNat xs) = refl
+
+pub choose-one : (extent : ℕ) (s : specs.Signed)
+    → specs.choose_one extent s ≡ specs.spec_choose_one extent s
+unfolding specs.choose_one specs.choose_one_ok specs.choose_one_dir specs.spec_choose_one specs.spec_choose_dir
+choose-one extent (specs.MkSigned dir mag) = grind
+
+pub choose-go : (idxs : specs.ListSigned) (extent : ℕ) (acc : specs.MaybeListNat)
+    → specs.choose_indices_go extent idxs acc ≡ finish acc (specs.spec_choose_list extent idxs)
+unfolding specs.choose_indices_go specs.spec_choose_list specs.List_reverse_Nat finish
+choose-go specs.NilSigned extent specs.NoneListNat = refl
+choose-go specs.NilSigned extent (specs.SomeListNat acc) = refl
+choose-go (specs.ConSigned s rest) extent specs.NoneListNat = refl
+choose-go (specs.ConSigned s rest) extent (specs.SomeListNat acc) =
+    ap (λ p. specs.choose_indices_go extent rest (specs.choose_indices_acc p (specs.SomeListNat acc)))
+       (choose-one extent s)
+    ∙ choose-go rest extent (specs.choose_indices_acc (specs.spec_choose_one extent s) (specs.SomeListNat acc))
+    ∙ finish-step acc (specs.spec_choose_one extent s) (specs.spec_choose_list extent rest)
+
+pub finish-empty : (suffix : specs.MaybeListNat)
+    → finish (specs.SomeListNat specs.NilNat) suffix ≡ suffix
+unfolding finish specs.List_reverse_go_Nat
+finish-empty specs.NoneListNat = refl
+finish-empty (specs.SomeListNat xs) = refl
+
+pub law-choose_matches_spec : (idxs : specs.ListSigned) → (extent : ℕ) → ((specs.choose_indices (extent) (idxs)) ≡ (specs.spec_choose_indices (extent) (idxs)))
+unfolding specs.choose_indices specs.spec_choose_indices
+law-choose_matches_spec specs.NilSigned extent = refl
+law-choose_matches_spec (specs.ConSigned s rest) extent =
+    choose-go (specs.ConSigned s rest) extent (specs.SomeListNat specs.NilNat)
+    ∙ finish-empty (specs.spec_choose_list extent (specs.ConSigned s rest))
+
+-- The public entry point rejects an empty request, unlike the recursive
+-- specification. Only a successful result can cross this boundary.
+pub choose-success : (idxs : specs.ListSigned) (extent : ℕ) (out : specs.ListNat)
+    → specs.choose_indices extent idxs ≡ specs.SomeListNat out
+    → specs.spec_choose_list extent idxs ≡ specs.SomeListNat out
+unfolding specs.choose_indices specs.spec_choose_indices
+choose-success specs.NilSigned extent out given = grind
+choose-success (specs.ConSigned s rest) extent out given =
+    sym (law-choose_matches_spec (specs.ConSigned s rest) extent) ∙ given
+
+pub choose-one-bound : (extent : ℕ) (s : specs.Signed) (i : ℕ)
+    → specs.spec_choose_one extent s ≡ specs.SomeNat i → ltb i extent ≡ true
+unfolding specs.spec_choose_one specs.spec_choose_dir
+choose-one-bound extent (specs.MkSigned specs.Fwd mag) i given = grind
+choose-one-bound extent (specs.MkSigned specs.Rev mag) i given = grind
+
+-- A successful cons forces both a chosen head and a successful tail.
+-- Induct on the tail once for the length and the strict index bound.
+pub choose-list-properties : (idxs : specs.ListSigned) (extent : ℕ) (out : specs.ListNat)
+    → specs.spec_choose_list extent idxs ≡ specs.SomeListNat out
+    → (specs.List_length_Nat out ≡ specs.List_length_Signed idxs × specs.spec_all_lt extent out ≡ true)
+unfolding specs.spec_choose_list specs.spec_cons_maybe specs.spec_all_lt
+choose-list-properties specs.NilSigned extent out given = (grind, grind)
+choose-list-properties (specs.ConSigned s rest) extent specs.NilNat given = (grind, refl)
+choose-list-properties (specs.ConSigned s rest) extent (specs.ConNat i xs) given =
+    let ih = choose-list-properties rest extent xs grind in
+    (ap (λ n. n + 1) ih.0, ap₂ ◌&&◌ (choose-one-bound extent s i grind) ih.1)
+
+pub law-choose_preserves_length : (idxs : specs.ListSigned) → (extent : ℕ) → (out : specs.ListNat) → ((specs.choose_indices (extent) (idxs)) ≡ (specs.SomeListNat (out))) → ((specs.List_length_Nat (out)) ≡ (specs.List_length_Signed (idxs)))
+law-choose_preserves_length idxs extent out given =
+    (choose-list-properties idxs extent out (choose-success idxs extent out given)).0
+
+pub law-choose_all_in_bounds : (out : specs.ListNat) → (extent : ℕ) → (idxs : specs.ListSigned) → ((specs.choose_indices (extent) (idxs)) ≡ (specs.SomeListNat (out))) → ((specs.spec_all_lt (extent) (out)) ≡ true)
+law-choose_all_in_bounds out extent idxs given =
+    (choose-list-properties idxs extent out (choose-success idxs extent out given)).1
+
+-- Above mode 3, the two internal predicates disagree on Val. The public
+-- filters reject those modes before calling either loop.
+pub keep-valid : (ignore : ℕ) (kind : specs.CellKind) → leb ignore 3 ≡ true
+    → specs.keep_kind ignore kind ≡ specs.spec_keep_kind ignore kind
+unfolding specs.spec_keep_kind
+keep-valid ignore specs.Val valid = grind
+keep-valid ignore specs.Blank valid = grind
+keep-valid ignore specs.MkErr valid = grind
+
+pub tocol-step : (keep : Bool) (pos : ℕ) (acc suffix : specs.ListNat)
+    → specs.List_reverse_go_Nat (specs.tocol_filter_step keep pos acc) suffix
+      ≡ specs.List_reverse_go_Nat acc (specs.spec_tocol_cons keep pos suffix)
+unfolding specs.List_reverse_go_Nat specs.spec_tocol_cons
+tocol-step true pos acc suffix = refl
+tocol-step false pos acc suffix = refl
+
+-- Advance pos even when the cell is skipped. As in CHOOSE, the reversed
+-- prefix is placed in front of the result for the unprocessed suffix.
+pub tocol-go : (kinds : specs.ListCellKind) (ignore pos : ℕ) (acc : specs.ListNat)
+    → leb ignore 3 ≡ true
+    → specs.tocol_filter_go ignore kinds pos acc
+      ≡ specs.List_reverse_go_Nat acc (specs.spec_tocol_list ignore kinds pos)
+unfolding specs.tocol_filter_go specs.spec_tocol_list specs.List_reverse_Nat
+tocol-go specs.NilCellKind ignore pos acc valid = refl
+tocol-go (specs.ConCellKind k rest) ignore pos acc valid =
+    ap (λ b. specs.tocol_filter_go ignore rest (pos + 1) (specs.tocol_filter_step b pos acc))
+       (keep-valid ignore k valid)
+    ∙ tocol-go rest ignore (pos + 1) (specs.tocol_filter_step (specs.spec_keep_kind ignore k) pos acc) valid
+    ∙ tocol-step (specs.spec_keep_kind ignore k) pos acc (specs.spec_tocol_list ignore rest (pos + 1))
+
+pub law-tocol_matches_spec : (kinds : specs.ListCellKind) → (ignore : ℕ) → ((specs.tocol_filter (ignore) (kinds)) ≡ (specs.spec_tocol_filter (ignore) (kinds)))
+unfolding specs.tocol_filter specs.spec_tocol_filter specs.tocol_filter_valid specs.List_reverse_go_Nat
+law-tocol_matches_spec kinds ignore = grind (tocol-go kinds ignore 0 specs.NilNat)

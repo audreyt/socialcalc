@@ -1,0 +1,47 @@
+{
+  "format": "b2r-clients-v1",
+  "modules": [
+    {
+      "file": "ArrayShape.antt",
+      "theorems": [
+        "finish",
+        "finish-step",
+        "choose-one",
+        "choose-go",
+        "finish-empty",
+        "law-choose_matches_spec",
+        "choose-success",
+        "choose-one-bound",
+        "choose-list-properties",
+        "law-choose_preserves_length",
+        "law-choose_all_in_bounds",
+        "keep-valid",
+        "tocol-step",
+        "tocol-go",
+        "law-tocol_matches_spec"
+      ]
+    }
+  ],
+  "bindings": [
+    {
+      "file": "ArrayShape.antt",
+      "theorem": "law-choose_matches_spec",
+      "law": "choose_matches_spec"
+    },
+    {
+      "file": "ArrayShape.antt",
+      "theorem": "law-choose_preserves_length",
+      "law": "choose_preserves_length"
+    },
+    {
+      "file": "ArrayShape.antt",
+      "theorem": "law-choose_all_in_bounds",
+      "law": "choose_all_in_bounds"
+    },
+    {
+      "file": "ArrayShape.antt",
+      "theorem": "law-tocol_matches_spec",
+      "law": "tocol_matches_spec"
+    }
+  ]
+}
