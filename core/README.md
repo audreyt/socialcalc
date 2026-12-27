@@ -63,7 +63,9 @@ The Bend workflow and the release's required `core` job both run this command.
 It runs `core:check`, checks the reader's types, installs Rust 1.94.0 with
 the Wasm target, and unpacks checksum-pinned Bun 1.4.4 and bend2rattle 0.5.0
 in a temporary directory. The first `setup --antt` builds the pinned AnTT
-checker. The tool cache may be reused; proof results may not.
+checker with its own Rust nightly (`nightly-2026-08-15`). Rust 1.94.0
+is for the comparison targets, not that build. The tool cache may be
+reused; proof results may not.
 
 These checks answer different questions:
 

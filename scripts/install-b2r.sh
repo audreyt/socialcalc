@@ -39,6 +39,8 @@ exec "$root/bun" --no-env-file --no-install "$root/package/src/cli.ts" "$@"
 SH
 chmod 700 launcher
 test "$(./launcher --version)" = 0.5.0
-./launcher setup --antt
+# AnTT's checked-in rust-toolchain.toml selects its own nightly. A caller's
+# Wasm toolchain would override it on a cold build but not on a cache hit.
+(unset RUSTUP_TOOLCHAIN; ./launcher setup --antt)
 mv launcher b2r
 printf 'Installed %s/b2r\n' "$PWD"

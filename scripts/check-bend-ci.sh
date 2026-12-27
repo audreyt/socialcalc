@@ -7,8 +7,8 @@ vp exec tsc -p scripts/js-readback/tsconfig.json
 
 tools=$(mktemp -d)
 trap 'rm -rf -- "$tools"' EXIT
-export RUSTUP_TOOLCHAIN=1.94.0
-rustup toolchain install "$RUSTUP_TOOLCHAIN" --no-self-update --profile minimal \
+wasm_toolchain=1.94.0
+rustup toolchain install "$wasm_toolchain" --no-self-update --profile minimal \
   --target wasm32-unknown-unknown
 sh scripts/install-b2r.sh "$tools/verify"
-B2R="$tools/verify/b2r" vp exec node scripts/check-core-proofs.mjs
+RUSTUP_TOOLCHAIN="$wasm_toolchain" B2R="$tools/verify/b2r" vp exec node scripts/check-core-proofs.mjs
