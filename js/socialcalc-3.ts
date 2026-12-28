@@ -272,25 +272,26 @@ SC.CellPropertiesTable = {
   textvalueformat: "valueformat",
 };
 
-// Spills and pivots borrow a blank position, not its formatting or metadata.
-function releaseDerivedCell(sheet: SocialCalc.Sheet, child: SocialCalc.Cell) {
-  const blank = new SocialCalc.Cell(child.coord);
-  let retain = false;
-  for (const key of Object.keys(child)) {
-    if (
-      child[key] &&
-      (SocialCalc.CellProperties[key] === 2 ||
-        key === "comment" ||
-        key === "validation" ||
-        key === "readonly")
-    ) {
-      blank[key] = child[key];
-      retain = true;
+SC.ReleaseDerivedCell = function (sheet: any, coord: string, cell: any) {
+  cell.datavalue = "";
+  cell.valuetype = "b";
+  cell.datatype = null;
+  delete cell.displaystring;
+  delete cell.errors;
+  delete cell.spillowner;
+  delete cell.spillrow;
+  delete cell.spillcol;
+  delete cell.pivotowner;
+  delete cell.pivotrow;
+  delete cell.pivotcol;
+  if (cell.comment || cell.validation || cell.readonly || cell.formula) return;
+  for (var prop in SocialCalc.CellProperties) {
+    if (SocialCalc.CellProperties[prop] === 2 && prop !== "mod" && cell[prop]) {
+      return;
     }
   }
-  if (retain) sheet.cells[child.coord] = blank;
-  else delete sheet.cells[child.coord];
-}
+  delete sheet.cells[coord];
+};
 
 SC.ClearSpill = function (sheet: any, anchor: any) {
   var removed = false;
@@ -303,7 +304,7 @@ SC.ClearSpill = function (sheet: any, anchor: any) {
       var coord = SocialCalc.crToCoord(cr.col + c, cr.row + r);
       var cell = sheet.cells[coord];
       if (cell && cell.spillowner === anchor.coord) {
-        releaseDerivedCell(sheet, cell);
+        SC.ReleaseDerivedCell(sheet, coord, cell);
         removed = true;
       }
     }
@@ -324,7 +325,7 @@ SC.ClearAllDerivedSpills = function (sheet: any) {
     var cell = sheet.cells[key];
     if (!cell) continue;
     if (cell.spillowner) {
-      releaseDerivedCell(sheet, cell);
+      SC.ReleaseDerivedCell(sheet, key, cell);
       changed = true;
     } else if (cell.spillrows || cell.spillcols) {
       delete cell.spillrows;
@@ -787,35 +788,46 @@ SC.MaterializeSpill = function (sheet: any, coord: any, eresult: any) {
     return null;
   }
   var topologyChanged = oldrows !== av.rows || oldcols !== av.cols;
-  for (var r = 0; r < oldrows; r++)
-    for (var c = 0; c < oldcols; c++) {
-      if (r < av.rows && c < av.cols) continue;
-      var stale = sheet.cells[SocialCalc.crToCoord(cr.col + c, cr.row + r)];
-      if (stale && stale.spillowner === coord) {
-        releaseDerivedCell(sheet, stale);
-        topologyChanged = true;
-      }
-    }
+  var maxR = Math.max(oldrows, av.rows);
+  var maxC = Math.max(oldcols, av.cols);
   anchor.spillrows = av.rows;
   anchor.spillcols = av.cols;
-  for (var rr = 0; rr < av.rows; rr++)
-    for (var cc = 0; cc < av.cols; cc++)
-      if (rr || cc) {
-        var value = av.cells[rr][cc],
-          childcoord = SocialCalc.crToCoord(cr.col + cc, cr.row + rr);
+  for (var r = 0; r < maxR; r++) {
+    for (var c = 0; c < maxC; c++) {
+      if (!r && !c) continue;
+      var membership = SocialCalc.Formula.ClassifyResizeMembership(
+        r < oldrows && c < oldcols,
+        r < av.rows && c < av.cols,
+      );
+      var childcoord = SocialCalc.crToCoord(cr.col + c, cr.row + r);
+      if (membership === 2) {
+        var stale = sheet.cells[childcoord];
+        if (stale && stale.spillowner === coord) {
+          SC.ReleaseDerivedCell(sheet, childcoord, stale);
+          topologyChanged = true;
+        }
+      } else if (membership === 0 || membership === 1) {
+        var value = av.cells[r][c];
         var child = sheet.cells[childcoord];
-        if (!child || child.spillowner !== coord) {
-          if (!child) child = new SocialCalc.Cell(childcoord);
+        if (!child) {
+          child = new SocialCalc.Cell(childcoord);
+          topologyChanged = true;
+        } else if (child.spillowner !== coord) {
           topologyChanged = true;
         }
         child.datavalue = value.value;
         child.valuetype = value.type;
+        child.datatype = null;
+        if (value.type.charAt(0) === "e") child.errors = value.value;
+        else delete child.errors;
         child.spillowner = coord;
-        child.spillrow = rr;
-        child.spillcol = cc;
+        child.spillrow = r;
+        child.spillcol = c;
         delete child.displaystring;
         sheet.cells[childcoord] = child;
       }
+    }
+  }
   sheet.attribs.lastrow = Math.max(sheet.attribs.lastrow, cr.row + av.rows - 1);
   sheet.attribs.lastcol = Math.max(sheet.attribs.lastcol, cr.col + av.cols - 1);
   sheet.renderneeded = true;
@@ -1617,7 +1629,12 @@ SC.sheetfieldsxlatxlt = [
 //
 
 /** @param {any} sheetobj @param {any} range @param {any} canonicalize */
-SC.CreateSheetSave = function (sheetobj: any, range: any, canonicalize: any, clipboard = false) {
+SC.CreateSheetSave = function (
+  sheetobj: any,
+  range: any,
+  canonicalize: any,
+  forClipboard?: boolean,
+) {
   var cell, cr1, cr2, row, col, coord, line, value, i, name;
   var result = [];
 
@@ -1650,22 +1667,24 @@ SC.CreateSheetSave = function (sheetobj: any, range: any, canonicalize: any, cli
           cell.pivotrows != null ||
           cell.pivotcols != null)
       ) {
-        cell = Object.assign({}, cell);
-        // A copied anchor will compute its own children in the destination.
-        // Keep ordinary range exports and copies of just children scalar.
-        if (clipboard && cell.spillowner) {
-          const owner = SocialCalc.coordToCr(cell.spillowner);
-          if (
-            owner.col >= cr1.col &&
-            owner.col <= cr2.col &&
-            owner.row >= cr1.row &&
-            owner.row <= cr2.row
-          ) {
-            cell.datatype = null;
-            delete cell.spillowner;
-          }
+        var spillAnchorInRange = false;
+        if (forClipboard && cell.spillowner && sheetobj.cells[cell.spillowner]) {
+          var ownerCr = SocialCalc.coordToCr(cell.spillowner);
+          spillAnchorInRange =
+            ownerCr.col >= cr1.col &&
+            ownerCr.col <= cr2.col &&
+            ownerCr.row >= cr1.row &&
+            ownerCr.row <= cr2.row;
         }
-        if (cell.spillowner || cell.pivotowner || (cell.pivotrows && cell.datatype == null))
+        cell = Object.assign({}, cell);
+        if (spillAnchorInRange) {
+          cell.datavalue = "";
+          cell.valuetype = "b";
+          cell.datatype = null;
+          cell.formula = "";
+          delete cell.errors;
+          delete cell.displaystring;
+        } else if (cell.spillowner || cell.pivotowner || (cell.pivotrows && cell.datatype == null))
           cell.datatype = cell.valuetype && cell.valuetype.charAt(0) === "n" ? "v" : "t";
         delete cell.spillrows;
         delete cell.spillcols;
@@ -3462,7 +3481,7 @@ SC.ExecuteSheetCommand = function (sheet: any, cmd: any, saveundo: any) {
             "loadclipboard",
             SocialCalc.encodeForSave(SocialCalc.Clipboard.clipboard),
           );
-        SocialCalc.Clipboard.clipboard = SocialCalc.CreateSheetSave(sheet, what);
+        SocialCalc.Clipboard.clipboard = SocialCalc.CreateSheetSave(sheet, what, undefined, true);
       }
 
       for (row = cr1.row; row <= cr2.row; row++) {
@@ -3656,7 +3675,7 @@ SC.ExecuteSheetCommand = function (sheet: any, cmd: any, saveundo: any) {
       rest = cmd.RestOfString();
       if (saveundo)
         changes.AddUndo("loadclipboard", SocialCalc.encodeForSave(SocialCalc.Clipboard.clipboard));
-      SocialCalc.Clipboard.clipboard = SC.CreateSheetSave(sheet, what, false, true);
+      SocialCalc.Clipboard.clipboard = SocialCalc.CreateSheetSave(sheet, what, undefined, true);
       break;
 
     case "loadclipboard":

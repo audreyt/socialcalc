@@ -343,7 +343,13 @@ declare namespace SocialCalc {
   const sheetfieldsxlatshort: string[];
   const sheetfieldsxlatxlt: string[];
 
-  function CreateSheetSave(sheetobj: Sheet, range?: string, canonicalize?: boolean): string;
+  function ReleaseDerivedCell(sheet: Sheet, coord: string, cell: Cell): void;
+  function CreateSheetSave(
+    sheetobj: Sheet,
+    range?: string,
+    canonicalize?: boolean,
+    forClipboard?: boolean,
+  ): string;
   function CellToString(sheet: Sheet, cell: Cell): string;
   function CanonicalizeSheet(sheetobj: Sheet, full?: boolean): void;
   function EncodeCellAttributes(sheet: Sheet, coord: string): AttribSet;
