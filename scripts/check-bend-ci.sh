@@ -3,6 +3,8 @@
 # independent tag workflow alone cannot gate the release package.
 set -eu
 vp run core:check
+vp build
+vp run check:adapter-mutants
 vp exec tsc -p scripts/js-readback/tsconfig.json
 
 tools=$(mktemp -d)
