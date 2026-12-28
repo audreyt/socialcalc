@@ -778,11 +778,16 @@ test("INDEX edge cases: single row/col ranges, bad range", async () => {
   expect(getVT("C1").charAt(0)).toBe("e");
   expect(getDV("C2")).toBe(2);
   expect(getDV("C3")).toBeDefined();
-  // C4: range result, error at top level
+  // C4: vertical column range blocked by C5 -> #SPILL!
   expect(getVT("C4").charAt(0)).toBe("e");
-  expect(getVT("C5").charAt(0)).toBe("e");
-  // Multi-row 2D with only row index -> col=0, returns a range (top-level error)
-  expect(getVT("C6").charAt(0)).toBe("e");
+  // C5: single-row INDEX(A1:C1, 1, 0) spills horizontally across C5:E5
+  expect(getVT("C5")).toBe("n");
+  expect(getDV("C5")).toBe(1);
+  expect(getDV("D5")).toBe(10);
+  // Multi-row 2D with only row index -> col=0, spills row 2 into C6:D6
+  expect(getVT("C6")).toBe("n");
+  expect(getDV("C6")).toBe(2);
+  expect(getDV("D6")).toBe(20);
   expect(getVT("C7")).toBe("e#VALUE!");
 });
 

@@ -581,8 +581,58 @@ describe("data validation browser: dropdown open / type-invalid / select-valid f
     editor.EditorSaveEdit("purple");
     expect(editor.dvNotice.visible).toBe(true);
 
+    // Committing a valid edit hides the active notice.
+    editor.EditorSaveEdit("red");
+    expect(editor.dvNotice.visible).toBe(false);
+
+    // Trigger notice again, keep same cell (stays visible), then change ecell.coord and refresh handles (hides).
+    editor.EditorSaveEdit("purple");
+    expect(editor.dvNotice.visible).toBe(true);
+    editor.cellhandles.ShowCellHandles(true);
+    expect(editor.dvNotice.visible).toBe(true);
+    editor.dvNotice.coord = "Z9";
+    editor.cellhandles.ShowCellHandles(true);
+    expect(editor.dvNotice.visible).toBe(false);
+    editor.EditorSaveEdit("purple");
+    expect(editor.dvNotice.visible).toBe(true);
+
+    // Dispatch click on dismiss and keep buttons directly and exercise null-callback paths.
+    editor.dvNotice.dismissButton.dispatchEvent({ type: "click" });
+    expect(editor.dvNotice.visible).toBe(false);
+
+    let confirmed = 0;
+    editor.dvNotice.Show("Sheet owner note: test", "warn", () => {
+      confirmed += 1;
+    });
+    editor.dvNotice.keepButton.dispatchEvent({ type: "click" });
+    expect(confirmed).toBe(1);
+    expect(editor.dvNotice.visible).toBe(false);
+
+    const savedEcell = editor.ecell;
+    editor.ecell = null;
+    editor.dvNotice.Show("Plain reject", "reject");
+    expect(editor.dvNotice.coord).toBeNull();
+    editor.dvNotice.Confirm();
+    editor.dvNotice.Show("Plain reject 2", "reject");
+    editor.dvNotice.Dismiss();
+    editor.ecell = savedEcell;
+
+    editor.MoveECell("A1");
+    editor.workingvalues.ecoord = "A1";
+    editor.EditorSaveEdit("purple");
     editor.MoveECell("B1");
     expect(editor.dvNotice.visible).toBe(false);
+
+    // Whitespace-only author errorMessage falls back to default error message.
+    const wsRule = {
+      kind: "list",
+      values: ["red"],
+      allowBlank: false,
+      mode: "reject",
+      errorMessage: " \n\t ",
+    };
+    expect(SC.DataValidation.FormatValidationNotice(wsRule).isAuthorMessage).toBe(false);
+    expect(SC.DataValidation.DefaultErrorMessage(wsRule)).toBe(SC.Constants.s_dvDefaultError);
 
     const noEditSheet = new SC.Sheet();
     const noEditCtx = new SC.RenderContext(noEditSheet);

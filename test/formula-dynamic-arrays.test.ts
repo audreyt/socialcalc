@@ -121,10 +121,17 @@ test("SORT direction, multi-key stability, deterministic types, and validation",
   for (const direction of [1, -1]) {
     expect(rows(`SORT(A11:A12,1,${direction})`)).toEqual([
       [{ type: "n", value: 1 }],
-      [{ type: "b", value: 0 }],
+      [{ type: "b", value: "" }],
     ]);
   }
-  expect(evaluate("SORT(A1:B3,1,1)+1").type).toBe("e#VALUE!");
+  const plusOne: any = evaluate("SORT(A1:B3,1,1)+1");
+  expect(plusOne.type).toBe("array");
+  expect(plusOne.value.cells.map((r: any[]) => r[0].value)).toEqual([2, 2, 3]);
+  expect(plusOne.value.cells.map((r: any[]) => r[1].type)).toEqual([
+    "e#VALUE!",
+    "e#VALUE!",
+    "e#VALUE!",
+  ]);
   for (const f of [
     "SORT(A1:B3,3)",
     "SORT(A1:B3,0,1)",
@@ -195,16 +202,20 @@ test("SORT and UNIQUE materialize cross-sheet cached ranges", async () => {
   expect(unique.type).toBe("array");
   expect(unique.value.cells.map((row: Array<{ value: unknown }>) => row[0].value)).toEqual([2, 1]);
 });
-test("array operands reject every binary operator with observable errors", async () => {
+test("array operands evaluate element-wise across unary and binary operators and reject mismatched shapes", async () => {
   const SC = await loadSocialCalc();
   const sheet = new SC.Sheet();
   await scheduleCommands(SC, sheet, ["set A1 value n 1", "set A2 value n 2"], true, 4000);
   const evaluate = (formula: string) =>
     SC.Formula.evaluate_parsed_formula(SC.Formula.ParseFormulaIntoTokens(formula), sheet, true);
-  for (const op of ["M", "P", "%", "&", "<", "L", "=", "G", ">", "N", "+", "-", "*", "/", "^"]) {
-    expect(evaluate(`SORT(A1:A2,1,1)${op}1`).type.charAt(0)).toBe("e");
-    expect(evaluate(`1${op}SORT(A1:A2,1,1)`).type.charAt(0)).toBe("e");
+  for (const op of ["+", "-", "*", "/", "^", "&", "<", "<=", "=", ">=", ">", "<>"]) {
+    expect(evaluate(`SORT(A1:A2,1,1)${op}1`).type).toBe("array");
+    expect(evaluate(`1${op}SORT(A1:A2,1,1)`).type).toBe("array");
   }
+  expect(evaluate("-SORT(A1:A2,1,1)").type).toBe("array");
+  expect(evaluate("+SORT(A1:A2,1,1)").type).toBe("array");
+  expect(evaluate("SORT(A1:A2,1,1)%").type).toBe("array");
+  expect(evaluate("SORT(A1:A2,1,1)+SEQUENCE(3)").type).toBe("e#VALUE!");
 });
 test("SORT comparator pins error, blank, numeric, and text ordering", async () => {
   const SC = await loadSocialCalc();
@@ -237,8 +248,8 @@ test("SORT comparator pins error, blank, numeric, and text ordering", async () =
   expect(rows("SORT(B1:B3,1,1)").map((r: any[]) => r[0].value)).toEqual([2, "a", "A"]);
   expect(rows("SORT(C1:C3,1,1)")).toEqual([
     [{ type: "n", value: 1 }],
-    [{ type: "b", value: 0 }],
-    [{ type: "b", value: 0 }],
+    [{ type: "b", value: "" }],
+    [{ type: "b", value: "" }],
   ]);
 });
 
@@ -259,7 +270,7 @@ test("SORT and SORTBY keep blanks last and distinguish a logical from a number",
       const result = SC.Formula.evaluate_parsed_formula(tokens, sheet, true);
       const values = result.value.cells.flat().map((cell: { value: unknown }) => cell.value);
       expect(values).toEqual(
-        direction === 1 ? [3, 5, "A", "a", "b", 1, 0, 0] : [1, "b", "A", "a", 5, 3, 0, 0],
+        direction === 1 ? [3, 5, "A", "a", "b", 1, "", ""] : [1, "b", "A", "a", 5, 3, "", ""],
       );
     }
   }

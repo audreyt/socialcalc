@@ -1588,24 +1588,26 @@ More comments yet to come...
     nontextvalueformat: 'valueformat',
     textvalueformat: 'valueformat',
   };
-  function releaseDerivedCell(sheet, child) {
-    const blank = new SocialCalc.Cell(child.coord);
-    let retain = false;
-    for (const key of Object.keys(child)) {
-      if (
-        child[key] &&
-        (SocialCalc.CellProperties[key] === 2 ||
-          key === 'comment' ||
-          key === 'validation' ||
-          key === 'readonly')
-      ) {
-        blank[key] = child[key];
-        retain = true;
+  SC.ReleaseDerivedCell = function (sheet, coord, cell) {
+    cell.datavalue = '';
+    cell.valuetype = 'b';
+    cell.datatype = null;
+    delete cell.displaystring;
+    delete cell.errors;
+    delete cell.spillowner;
+    delete cell.spillrow;
+    delete cell.spillcol;
+    delete cell.pivotowner;
+    delete cell.pivotrow;
+    delete cell.pivotcol;
+    if (cell.comment || cell.validation || cell.readonly || cell.formula) return;
+    for (var prop in SocialCalc.CellProperties) {
+      if (SocialCalc.CellProperties[prop] === 2 && prop !== 'mod' && cell[prop]) {
+        return;
       }
     }
-    if (retain) sheet.cells[child.coord] = blank;
-    else delete sheet.cells[child.coord];
-  }
+    delete sheet.cells[coord];
+  };
   SC.ClearSpill = function (sheet, anchor) {
     var removed = false;
     var rows = anchor.spillrows || 0,
@@ -1617,7 +1619,7 @@ More comments yet to come...
         var coord = SocialCalc.crToCoord(cr.col + c, cr.row + r);
         var cell = sheet.cells[coord];
         if (cell && cell.spillowner === anchor.coord) {
-          releaseDerivedCell(sheet, cell);
+          SC.ReleaseDerivedCell(sheet, coord, cell);
           removed = true;
         }
       }
@@ -1639,7 +1641,7 @@ More comments yet to come...
       var cell = sheet.cells[key];
       if (!cell) continue;
       if (cell.spillowner) {
-        releaseDerivedCell(sheet, cell);
+        SC.ReleaseDerivedCell(sheet, key, cell);
         changed = true;
       } else if (cell.spillrows || cell.spillcols) {
         delete cell.spillrows;
@@ -2013,35 +2015,46 @@ More comments yet to come...
       return null;
     }
     var topologyChanged = oldrows !== av.rows || oldcols !== av.cols;
-    for (var r = 0; r < oldrows; r++)
-      for (var c = 0; c < oldcols; c++) {
-        if (r < av.rows && c < av.cols) continue;
-        var stale = sheet.cells[SocialCalc.crToCoord(cr.col + c, cr.row + r)];
-        if (stale && stale.spillowner === coord) {
-          releaseDerivedCell(sheet, stale);
-          topologyChanged = true;
-        }
-      }
+    var maxR = Math.max(oldrows, av.rows);
+    var maxC = Math.max(oldcols, av.cols);
     anchor.spillrows = av.rows;
     anchor.spillcols = av.cols;
-    for (var rr = 0; rr < av.rows; rr++)
-      for (var cc = 0; cc < av.cols; cc++)
-        if (rr || cc) {
-          var value = av.cells[rr][cc],
-            childcoord = SocialCalc.crToCoord(cr.col + cc, cr.row + rr);
+    for (var r = 0; r < maxR; r++) {
+      for (var c = 0; c < maxC; c++) {
+        if (!r && !c) continue;
+        var membership = SocialCalc.Formula.ClassifyResizeMembership(
+          r < oldrows && c < oldcols,
+          r < av.rows && c < av.cols,
+        );
+        var childcoord = SocialCalc.crToCoord(cr.col + c, cr.row + r);
+        if (membership === 2) {
+          var stale = sheet.cells[childcoord];
+          if (stale && stale.spillowner === coord) {
+            SC.ReleaseDerivedCell(sheet, childcoord, stale);
+            topologyChanged = true;
+          }
+        } else if (membership === 0 || membership === 1) {
+          var value = av.cells[r][c];
           var child = sheet.cells[childcoord];
-          if (!child || child.spillowner !== coord) {
-            if (!child) child = new SocialCalc.Cell(childcoord);
+          if (!child) {
+            child = new SocialCalc.Cell(childcoord);
+            topologyChanged = true;
+          } else if (child.spillowner !== coord) {
             topologyChanged = true;
           }
           child.datavalue = value.value;
           child.valuetype = value.type;
+          child.datatype = null;
+          if (value.type.charAt(0) === 'e') child.errors = value.value;
+          else delete child.errors;
           child.spillowner = coord;
-          child.spillrow = rr;
-          child.spillcol = cc;
+          child.spillrow = r;
+          child.spillcol = c;
           delete child.displaystring;
           sheet.cells[childcoord] = child;
         }
+      }
+    }
     sheet.attribs.lastrow = Math.max(sheet.attribs.lastrow, cr.row + av.rows - 1);
     sheet.attribs.lastcol = Math.max(sheet.attribs.lastcol, cr.col + av.cols - 1);
     sheet.renderneeded = true;
@@ -2631,7 +2644,7 @@ More comments yet to come...
     'font',
     'layout',
   ];
-  SC.CreateSheetSave = function (sheetobj, range, canonicalize, clipboard = false) {
+  SC.CreateSheetSave = function (sheetobj, range, canonicalize, forClipboard) {
     var cell, cr1, cr2, row, col, coord, line, value, i, name;
     var result = [];
     var prange;
@@ -2668,20 +2681,28 @@ More comments yet to come...
             cell.pivotrows != null ||
             cell.pivotcols != null)
         ) {
-          cell = Object.assign({}, cell);
-          if (clipboard && cell.spillowner) {
-            const owner = SocialCalc.coordToCr(cell.spillowner);
-            if (
-              owner.col >= cr1.col &&
-              owner.col <= cr2.col &&
-              owner.row >= cr1.row &&
-              owner.row <= cr2.row
-            ) {
-              cell.datatype = null;
-              delete cell.spillowner;
-            }
+          var spillAnchorInRange = false;
+          if (forClipboard && cell.spillowner && sheetobj.cells[cell.spillowner]) {
+            var ownerCr = SocialCalc.coordToCr(cell.spillowner);
+            spillAnchorInRange =
+              ownerCr.col >= cr1.col &&
+              ownerCr.col <= cr2.col &&
+              ownerCr.row >= cr1.row &&
+              ownerCr.row <= cr2.row;
           }
-          if (cell.spillowner || cell.pivotowner || (cell.pivotrows && cell.datatype == null))
+          cell = Object.assign({}, cell);
+          if (spillAnchorInRange) {
+            cell.datavalue = '';
+            cell.valuetype = 'b';
+            cell.datatype = null;
+            cell.formula = '';
+            delete cell.errors;
+            delete cell.displaystring;
+          } else if (
+            cell.spillowner ||
+            cell.pivotowner ||
+            (cell.pivotrows && cell.datatype == null)
+          )
             cell.datatype = cell.valuetype && cell.valuetype.charAt(0) === 'n' ? 'v' : 't';
           delete cell.spillrows;
           delete cell.spillcols;
@@ -4073,7 +4094,7 @@ More comments yet to come...
               'loadclipboard',
               SocialCalc.encodeForSave(SocialCalc.Clipboard.clipboard),
             );
-          SocialCalc.Clipboard.clipboard = SocialCalc.CreateSheetSave(sheet, what);
+          SocialCalc.Clipboard.clipboard = SocialCalc.CreateSheetSave(sheet, what, undefined, true);
         }
         for (row = cr1.row; row <= cr2.row; row++) {
           for (col = cr1.col; col <= cr2.col; col++) {
@@ -4269,7 +4290,7 @@ More comments yet to come...
             'loadclipboard',
             SocialCalc.encodeForSave(SocialCalc.Clipboard.clipboard),
           );
-        SocialCalc.Clipboard.clipboard = SC.CreateSheetSave(sheet, what, false, true);
+        SocialCalc.Clipboard.clipboard = SocialCalc.CreateSheetSave(sheet, what, undefined, true);
         break;
       case 'loadclipboard':
         rest = cmd.RestOfString();
@@ -7843,11 +7864,22 @@ More comments yet to come...
       );
     }
     result.style.cssText = stylestr;
-    if (cell.cssc !== undefined) {
-      if (noElement) {
-        result.className = (result.className ? result.className + ' ' : '') + cell.cssc;
-      } else {
-        result.classList.add(cell.cssc);
+    if (cell.cssc !== undefined && !SocialCalc.Callbacks.untrustedContent) {
+      var csscTokens = String(cell.cssc)
+        .trim()
+        .split(/\s+/)
+        .filter(function (tok) {
+          return /^[A-Za-z0-9_-]+$/.test(tok);
+        });
+      if (csscTokens.length) {
+        if (noElement) {
+          result.className =
+            (result.className ? result.className + ' ' : '') + csscTokens.join(' ');
+        } else {
+          for (var ci = 0; ci < csscTokens.length; ci++) {
+            result.classList.add(csscTokens[ci]);
+          }
+        }
       }
     }
     t = context.highlights[coord];
@@ -9940,6 +9972,10 @@ More comments yet to come...
   ];
   Chart.MIN_SIZE_PX = 40;
   Chart.MAX_SIZE_PX = 4e3;
+  Chart.MAX_SOURCE_RANGES = 16;
+  Chart.MAX_SOURCE_CELLS = 5e3;
+  Chart.MAX_SERIES = 64;
+  Chart.MAX_POINTS_PER_SERIES = 1e3;
   Chart.IsValidChartType = function (chartType) {
     return (
       chartType === 0 ||
@@ -10069,13 +10105,18 @@ More comments yet to come...
     let xValues = [];
     const ranges = chart.sourceranges;
     const isScatter = chart.charttype === Chart.TYPE_SCATTER;
-    for (let r = 0; r < ranges.length; r++) {
+    const maxRanges = Math.min(ranges.length, Chart.MAX_SOURCE_RANGES);
+    let remainingCells = Chart.MAX_SOURCE_CELLS;
+    for (let r = 0; r < maxRanges; r++) {
       const prange = ChartRoot.ParseRange(ranges[r]);
       const cr1 = prange.cr1;
       const cr2 = prange.cr2;
       const rows = cr2.row - cr1.row + 1;
       const cols = cr2.col - cr1.col + 1;
       if (!Chart.IsValidSourceShape(rows, cols)) continue;
+      const area = rows * cols;
+      if (area > remainingCells) continue;
+      remainingCells -= area;
       const grid = [];
       for (let row = cr1.row; row <= cr2.row; row++) {
         const gridRow = [];
@@ -10122,10 +10163,11 @@ More comments yet to come...
       const minorStart = seriesInRows ? startCol : startRow;
       const hasMajorLabels = seriesInRows ? hasHeaderCol : hasHeaderRow;
       const hasMinorLabels = seriesInRows ? hasHeaderRow : hasHeaderCol;
+      const minorCap = Math.min(minorLen, minorStart + Chart.MAX_POINTS_PER_SERIES);
       for (let m = majorStart; m < majorLen; m++) {
         let name = 'Series ' + (series.length + 1);
         const values = [];
-        for (let n = minorStart; n < minorLen; n++) {
+        for (let n = minorStart; n < minorCap; n++) {
           const cellInfo = seriesInRows ? grid[m][n] : grid[n][m];
           values.push(cellInfo.isNumber ? cellInfo.num : 0);
         }
@@ -10137,11 +10179,12 @@ More comments yet to come...
           xValues = values;
           continue;
         }
+        if (series.length >= Chart.MAX_SERIES) break;
         seriesNames.push(name);
         series.push(values);
       }
       if (!isScatter) {
-        for (let c = minorStart; c < minorLen; c++) {
+        for (let c = minorStart; c < minorCap; c++) {
           if (hasMinorLabels) {
             const labelCell = seriesInRows ? grid[0][c] : grid[c][0];
             categories.push(labelCell && labelCell.text ? labelCell.text : String(c + 1));
@@ -11008,18 +11051,22 @@ More comments yet to come...
     if (tb.$ === 'TieGt') return 1;
     return 0;
   }
+  function pivotIsBlankCell(cell) {
+    if (!cell || cell.formula || cell.readonly) return false;
+    return !cell.valuetype || cell.valuetype === 'b';
+  }
   function pivotPrependClaim(claims, cell, intersects) {
-    const isForeign = Boolean(cell.spillowner || cell.pivotowner);
-    const blank = cell.valuetype === 'b' && !cell.formula && !cell.readonly;
+    var isForeign = Boolean(cell.spillowner || cell.pivotowner || cell.pivotrows);
+    var isBlank = !isForeign && pivotIsBlankCell(cell);
     return {
       $: 'Con',
       head: {
         $: 'ClaimInput',
         is_anchor: false,
-        is_blank: blank,
+        is_blank: isBlank,
         is_same_owner: false,
         is_foreign_owner: isForeign,
-        has_user_content: !blank && !isForeign && !intersects,
+        has_user_content: !isForeign && !intersects && !isBlank,
         is_merged: intersects,
       },
       tail: claims,
@@ -11588,7 +11635,9 @@ More comments yet to come...
       for (c = 0; c < oldCols; c++) {
         if (r < rows && c < cols) continue;
         var stale = sheet.cells[SocialCalc.crToCoord(cr.col + c, cr.row + r)];
-        if (stale && stale.pivotowner === anchor) releaseDerivedCell(sheet, stale);
+        if (stale && stale.pivotowner === anchor) {
+          SocialCalc.ReleaseDerivedCell(sheet, stale.coord, stale);
+        }
       }
     var anchorCell = sheet.GetAssuredCell(anchor);
     delete anchorCell.errors;
@@ -11606,6 +11655,7 @@ More comments yet to come...
         if (!child) child = new SocialCalc.Cell(childcoord);
         child.datavalue = value.value;
         child.valuetype = value.type;
+        child.datatype = null;
         if (value.type === 'e') child.errors = value.value;
         else delete child.errors;
         child.pivotowner = anchor;
@@ -11638,7 +11688,7 @@ More comments yet to come...
         var coord = SocialCalc.crToCoord(cr.col + c, cr.row + r);
         var cell = sheet.cells[coord];
         if (cell && cell.pivotowner === anchor) {
-          releaseDerivedCell(sheet, cell);
+          SocialCalc.ReleaseDerivedCell(sheet, coord, cell);
           removed = true;
         }
       }
@@ -11659,7 +11709,7 @@ More comments yet to come...
       var cell = sheet.cells[key];
       if (!cell) continue;
       if (cell.pivotowner) {
-        releaseDerivedCell(sheet, cell);
+        SocialCalc.ReleaseDerivedCell(sheet, key, cell);
         changed = true;
       } else if (cell.pivotrows || cell.pivotcols) {
         delete cell.pivotrows;
@@ -12611,6 +12661,7 @@ More comments yet to come...
         return;
       case 'emailing':
       case 'confirmemailsent':
+      case 'commandrejected':
         break;
       default:
         alert('Unknown status: ' + status);
@@ -12704,6 +12755,9 @@ More comments yet to come...
         params.emailing = 'sent';
         if (typeof params.emailreponse === 'undefined') params.emailreponse = '';
         params.emailreponse += arg;
+        break;
+      case 'commandrejected':
+        progress = typeof arg === 'string' && arg ? arg : status;
         break;
       default:
         progress = status;
@@ -13772,9 +13826,9 @@ More comments yet to come...
               dvWarnInfo.text,
               'warn',
               function () {
-                if (editor.inputBox) editor.inputBox.ShowInputBox(false);
+                editor.inputBox.ShowInputBox(false);
                 editor.state = 'start';
-                if (editor.cellhandles) editor.cellhandles.ShowCellHandles(true);
+                editor.cellhandles.ShowCellHandles(true);
                 commitEdit();
               },
               function () {
@@ -15343,7 +15397,7 @@ More comments yet to come...
     TableEditorSC.setStyles(this.actionsNode, 'margin-left:8px;white-space:nowrap;');
     this.keepButton = document.createElement('button');
     this.keepButton.setAttribute('type', 'button');
-    this.keepButton.textContent = SocialCalc.Constants.s_dvWarnContinue || 'Keep value';
+    this.keepButton.textContent = SocialCalc.Constants.s_dvWarnContinue;
     TableEditorSC.setStyles(this.keepButton, 'display:none;margin-right:4px;');
     this.keepButton.addEventListener('click', () => {
       this.Confirm();
@@ -15351,7 +15405,7 @@ More comments yet to come...
     this.actionsNode.appendChild(this.keepButton);
     this.dismissButton = document.createElement('button');
     this.dismissButton.setAttribute('type', 'button');
-    this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss || 'Dismiss';
+    this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss;
     this.dismissButton.addEventListener('click', () => {
       this.Dismiss();
     });
@@ -15360,7 +15414,7 @@ More comments yet to come...
     editor.toplevel.appendChild(this.main);
   };
   TableEditorSC.ValidationNotice.prototype.Show = function (text, mode, onConfirm, onCancel) {
-    this.coord = this.editor && this.editor.ecell ? this.editor.ecell.coord : null;
+    this.coord = this.editor.ecell ? this.editor.ecell.coord : null;
     this.mode = mode;
     this.onConfirm = onConfirm || null;
     this.onCancel = onCancel || null;
@@ -15369,10 +15423,10 @@ More comments yet to come...
     this.main.setAttribute('data-dv-mode', mode);
     if (mode == 'warn') {
       this.keepButton.style.display = 'inline-block';
-      this.dismissButton.textContent = SocialCalc.Constants.s_dvWarnCancel || 'Cancel';
+      this.dismissButton.textContent = SocialCalc.Constants.s_dvWarnCancel;
     } else {
       this.keepButton.style.display = 'none';
-      this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss || 'Dismiss';
+      this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss;
     }
     this.main.style.display = 'block';
   };
@@ -19197,6 +19251,7 @@ More comments yet to come...
   };
   FormulaMut.TokenPrecedence = {
     '!': 1,
+    '#': 1,
     ':': 2,
     ',': 2,
     M: -3,
@@ -19646,6 +19701,287 @@ More comments yet to come...
       },
     };
   }
+  function toArrayOperand(sheet, op) {
+    const F = SocialCalc.Formula;
+    if (op.type == 'array') return { array: op.value };
+    if (op.type == 'range') {
+      const ri = F.DecodeRangeParts(sheet, op.value);
+      if (!ri) return { error: 'e#REF!' };
+      if (
+        ri.nrows > F.SPILL_MAX_ROW ||
+        ri.ncols > F.SPILL_MAX_COL ||
+        ri.nrows * ri.ncols > F.SPILL_MAX_CELLS
+      ) {
+        return { error: 'e#NUM!' };
+      }
+      return { array: F.MaterializeArray(sheet, op) };
+    }
+    if (op.type == 'coord') {
+      const cv = F.OperandValueAndType(sheet, [
+        {
+          type: 'coord',
+          value: op.value,
+        },
+      ]);
+      return {
+        array: {
+          rows: 1,
+          cols: 1,
+          cells: [
+            [
+              {
+                type: cv.type,
+                value: cv.type == 'b' ? '' : cv.value,
+              },
+            ],
+          ],
+        },
+      };
+    }
+    if (op.type == 'lambda') return { error: 'e#VALUE!' };
+    return {
+      array: {
+        rows: 1,
+        cols: 1,
+        cells: [
+          [
+            {
+              type: op.type,
+              value: op.value,
+            },
+          ],
+        ],
+      },
+    };
+  }
+  function evaluateArrayUnary(sheet, op, arg) {
+    const F = SocialCalc.Formula;
+    const arr = toArrayOperand(sheet, arg).array;
+    const tbl =
+      op == 'M'
+        ? F.TypeLookupTable.unaryminus
+        : op == 'P'
+          ? F.TypeLookupTable.unaryplus
+          : F.TypeLookupTable.unarypercent;
+    const cells = [];
+    for (let r = 0; r < arr.rows; r++) {
+      const row = [];
+      for (let c = 0; c < arr.cols; c++) {
+        const cell = arr.cells[r][c];
+        const n1 = F.OperandAsNumber(sheet, [
+          {
+            type: cell.type,
+            value: cell.value,
+          },
+        ]);
+        const rt = F.LookupResultType(n1.type, n1.type, tbl);
+        if (rt.charAt(0) == 'e') {
+          row.push({
+            type: rt,
+            value: 0,
+          });
+        } else {
+          const nv = op == 'M' ? -n1.value : op == 'P' ? n1.value : 0.01 * n1.value;
+          row.push({
+            type: rt,
+            value: nv,
+          });
+        }
+      }
+      cells.push(row);
+    }
+    return {
+      type: 'array',
+      value: {
+        rows: arr.rows,
+        cols: arr.cols,
+        cells,
+      },
+    };
+  }
+  function evalArrayBinaryCell(sheet, op, c1, c2) {
+    const F = SocialCalc.Formula;
+    if (op == '&') {
+      const s1 = F.OperandAsText(sheet, [
+        {
+          type: c1.type,
+          value: c1.value,
+        },
+      ]);
+      const s2 = F.OperandAsText(sheet, [
+        {
+          type: c2.type,
+          value: c2.value,
+        },
+      ]);
+      const ct = F.LookupResultType(s1.type, s2.type, F.TypeLookupTable.concat);
+      return ct.charAt(0) == 'e'
+        ? {
+            type: ct,
+            value: 0,
+          }
+        : {
+            type: ct,
+            value: s1.value + s2.value,
+          };
+    }
+    if (op == '<' || op == 'L' || op == '=' || op == 'G' || op == '>' || op == 'N') {
+      if (c1.type.charAt(0) == 'e')
+        return {
+          type: c1.type,
+          value: 0,
+        };
+      if (c2.type.charAt(0) == 'e')
+        return {
+          type: c2.type,
+          value: 0,
+        };
+      let cc = 0;
+      if (c1.type.charAt(0) == 'n' && c2.type.charAt(0) == 'n') {
+        const n1 = Number(c1.value),
+          n2 = Number(c2.value);
+        if (op == '<') cc = n1 < n2 ? 1 : 0;
+        else if (op == 'L') cc = n1 <= n2 ? 1 : 0;
+        else if (op == '=') cc = n1 == n2 ? 1 : 0;
+        else if (op == 'G') cc = n1 >= n2 ? 1 : 0;
+        else if (op == '>') cc = n1 > n2 ? 1 : 0;
+        else cc = n1 != n2 ? 1 : 0;
+      } else {
+        const lt = c1.type.charAt(0),
+          rt2 = c2.type.charAt(0);
+        const lv = (
+          lt == 'n'
+            ? SocialCalc.format_number_for_display(c1.value, 'n', '')
+            : lt == 'b'
+              ? ''
+              : String(c1.value)
+        ).toLowerCase();
+        const rv = (
+          rt2 == 'n'
+            ? SocialCalc.format_number_for_display(c2.value, 'n', '')
+            : rt2 == 'b'
+              ? ''
+              : String(c2.value)
+        ).toLowerCase();
+        if (op == '<') cc = lv < rv ? 1 : 0;
+        else if (op == 'L') cc = lv <= rv ? 1 : 0;
+        else if (op == '=') cc = lv == rv ? 1 : 0;
+        else if (op == 'G') cc = lv >= rv ? 1 : 0;
+        else if (op == '>') cc = lv > rv ? 1 : 0;
+        else cc = lv != rv ? 1 : 0;
+      }
+      return {
+        type: 'nl',
+        value: cc,
+      };
+    }
+    const a1 = F.OperandAsNumber(sheet, [
+      {
+        type: c1.type,
+        value: c1.value,
+      },
+    ]);
+    const a2 = F.OperandAsNumber(sheet, [
+      {
+        type: c2.type,
+        value: c2.value,
+      },
+    ]);
+    let ar = F.LookupResultType(a1.type, a2.type, F.TypeLookupTable.plus);
+    if (ar.charAt(0) == 'e')
+      return {
+        type: ar,
+        value: 0,
+      };
+    let ov;
+    if (op == '+') ov = a1.value + a2.value;
+    else if (op == '-') ov = a1.value - a2.value;
+    else if (op == '*') ov = a1.value * a2.value;
+    else if (op == '/') {
+      if (a2.value == 0)
+        return {
+          type: 'e#DIV/0!',
+          value: 0,
+        };
+      ov = a1.value / a2.value;
+    } else {
+      ov = Math.pow(a1.value, a2.value);
+      ar = 'n';
+    }
+    if (isNaN(ov) || !isFinite(ov))
+      return {
+        type: 'e#NUM!',
+        value: 0,
+      };
+    return {
+      type: ar,
+      value: ov,
+    };
+  }
+  function evaluateArrayBinary(sheet, op, left, right) {
+    const F = SocialCalc.Formula;
+    const lArg = toArrayOperand(sheet, left);
+    const rArg = toArrayOperand(sheet, right);
+    if (lArg.error)
+      return {
+        type: lArg.error,
+        value: 0,
+      };
+    if (rArg.error)
+      return {
+        type: rArg.error,
+        value: 0,
+      };
+    const la = lArg.array,
+      ra = rArg.array;
+    if (
+      (la.rows != ra.rows && la.rows != 1 && ra.rows != 1) ||
+      (la.cols != ra.cols && la.cols != 1 && ra.cols != 1)
+    ) {
+      return {
+        type: 'e#VALUE!',
+        value: 0,
+      };
+    }
+    const outR = Math.max(la.rows, ra.rows),
+      outC = Math.max(la.cols, ra.cols);
+    if (outR > F.SPILL_MAX_ROW || outC > F.SPILL_MAX_COL || outR * outC > F.SPILL_MAX_CELLS) {
+      return {
+        type: 'e#NUM!',
+        value: 0,
+      };
+    }
+    const cells = [];
+    let characters = 0;
+    for (let br = 0; br < outR; br++) {
+      const bRow = [];
+      const lr = la.rows == 1 ? 0 : br;
+      const rr = ra.rows == 1 ? 0 : br;
+      for (let bc = 0; bc < outC; bc++) {
+        const lc = la.cols == 1 ? 0 : bc;
+        const rc = ra.cols == 1 ? 0 : bc;
+        const cell = evalArrayBinaryCell(sheet, op, la.cells[lr][lc], ra.cells[rr][rc]);
+        if (typeof cell.value === 'string') {
+          characters += cell.value.length;
+          if (characters > 1e6)
+            return {
+              type: 'e#VALUE!',
+              value: 0,
+            };
+        }
+        bRow.push(cell);
+      }
+      cells.push(bRow);
+    }
+    return {
+      type: 'array',
+      value: {
+        rows: outR,
+        cols: outC,
+        cells,
+      },
+    };
+  }
   FormulaMut.EvaluatePolish = function (parseinfo, revpolish, sheet, allowrangereturn) {
     var scf = SocialCalc.Formula;
     var scc = SocialCalc.Constants;
@@ -19726,28 +20062,46 @@ More comments yet to come...
         if (operand.length <= 0) {
           return missingOperandError;
         }
-        if (ttext !== ':' && ttext !== '!') {
+        if (ttext !== ':' && ttext !== '!' && ttext !== '#') {
           const unary = ttext === 'M' || ttext === 'P' || ttext === '%';
           const first = operand.length - (unary ? 1 : 2);
           for (let k = Math.max(0, first); k < operand.length; k++) {
             if (operand[k].type === 'name') operand[k] = scf.LookupName(sheet, operand[k].value);
-            if (operand[k].type === 'array' || (unary && operand[k].type === 'range')) {
+          }
+          if (unary && first >= 0) {
+            const target = operand[first];
+            if (target.type === 'array' || target.spillRef) {
+              const result = evaluateArrayUnary(
+                sheet,
+                ttext,
+                scf.TopOfStackValueAndType(sheet, operand),
+              );
+              PushOperand(result.type, result.value);
+              continue;
+            }
+            if (target.type === 'range') {
               return {
                 value: 0,
                 type: 'e#VALUE!',
                 error: '#VALUE!',
               };
             }
-          }
-          if (
-            !unary &&
-            first >= 0 &&
-            (operand[first].type === 'range' || operand[first + 1].type === 'range')
-          ) {
-            const result = evaluateRangePair(sheet, prii, [operand[first], operand[first + 1]]);
-            operand.length = first;
-            operand.push(result);
-            continue;
+          } else if (!unary && first >= 0) {
+            const a = operand[first];
+            const b = operand[first + 1];
+            if (a.type === 'array' || a.spillRef || b.type === 'array' || b.spillRef) {
+              const rArg = scf.TopOfStackValueAndType(sheet, operand);
+              const lArg = scf.TopOfStackValueAndType(sheet, operand);
+              const result = evaluateArrayBinary(sheet, ttext, lArg, rArg);
+              PushOperand(result.type, result.value);
+              continue;
+            }
+            if (a.type === 'range' || b.type === 'range') {
+              const result = evaluateRangePair(sheet, prii, [a, b]);
+              operand.length = first;
+              operand.push(result);
+              continue;
+            }
           }
         }
         if (ttext == 'M') {
@@ -19785,6 +20139,46 @@ More comments yet to come...
             errortext = errortext || value1.error;
           }
           PushOperand(value1.type, value1.value);
+        } else if (ttext == '#') {
+          var spillTarget = scf.TopOfStackValueAndType(sheet, operand);
+          if (spillTarget.type == 'coord') {
+            var targetSheet = sheet;
+            var targetCoord = String(spillTarget.value);
+            var sheetSuffix = '';
+            var bangPos = targetCoord.indexOf('!');
+            if (bangPos >= 0) {
+              sheetSuffix = targetCoord.substring(bangPos);
+              targetSheet = scf.FindInSheetCache(targetCoord.substring(bangPos + 1));
+              targetCoord = targetCoord.substring(0, bangPos);
+            }
+            var plainAnchor = scf.PlainCoord(targetCoord);
+            var anchorCell = targetSheet.cells[plainAnchor];
+            if (!anchorCell) {
+              PushOperand('e#REF!', 0);
+            } else if (anchorCell.spillrows && anchorCell.spillcols) {
+              var anchorCr = SocialCalc.coordToCr(plainAnchor);
+              var endCoord = SocialCalc.crToCoord(
+                anchorCr.col + anchorCell.spillcols - 1,
+                anchorCr.row + anchorCell.spillrows - 1,
+              );
+              operand.push({
+                type: 'range',
+                value: plainAnchor + sheetSuffix + '|' + endCoord + '|0',
+                spillRef: true,
+              });
+            } else if (anchorCell.valuetype && anchorCell.valuetype.charAt(0) == 'e') {
+              PushOperand(
+                anchorCell.valuetype.length > 1 ? anchorCell.valuetype : 'e' + anchorCell.errors,
+                0,
+              );
+            } else {
+              PushOperand('e#REF!', 0);
+            }
+          } else if (spillTarget.type.charAt(0) == 'e') {
+            PushOperand(spillTarget.type, 0);
+          } else {
+            PushOperand('e#REF!', 0);
+          }
         } else if (
           ttext == '<' ||
           ttext == 'L' ||
@@ -19940,17 +20334,37 @@ More comments yet to come...
     if (tostype.charAt(0) == 'e') {
       errortext = errortext || tostype.substring(1) || scc.s_calcerrerrorvalueinformula;
     } else if (tostype == 'range') {
-      vmatch = value.match(/^(.*)\|(.*)\|/);
-      smatch = vmatch[1].indexOf('!');
-      if (smatch >= 0) {
-        vmatch[1] =
-          vmatch[1].substring(smatch + 1) + '!' + vmatch[1].substring(0, smatch).toUpperCase();
-      } else {
-        vmatch[1] = vmatch[1].toUpperCase();
-      }
-      value = vmatch[1] + ':' + vmatch[2].toUpperCase();
       if (!allowrangereturn) {
-        errortext = scc.s_formularangeresult + ' ' + value;
+        var bareRangeInfo = scf.DecodeRangeParts(sheet, value);
+        if (!bareRangeInfo) {
+          valuetype = 'e#REF!';
+          value = 0;
+          errortext = '#REF!';
+        } else if (
+          bareRangeInfo.nrows > scf.SPILL_MAX_ROW ||
+          bareRangeInfo.ncols > scf.SPILL_MAX_COL ||
+          bareRangeInfo.nrows * bareRangeInfo.ncols > scf.SPILL_MAX_CELLS
+        ) {
+          valuetype = 'e#SPILL!';
+          value = 0;
+          errortext = '#SPILL!';
+        } else {
+          valuetype = 'array';
+          value = scf.MaterializeArray(sheet, {
+            type: 'range',
+            value,
+          });
+        }
+      } else {
+        vmatch = value.match(/^(.*)\|(.*)\|/);
+        smatch = vmatch[1].indexOf('!');
+        if (smatch >= 0) {
+          vmatch[1] =
+            vmatch[1].substring(smatch + 1) + '!' + vmatch[1].substring(0, smatch).toUpperCase();
+        } else {
+          vmatch[1] = vmatch[1].toUpperCase();
+        }
+        value = vmatch[1] + ':' + vmatch[2].toUpperCase();
       }
     }
     if (errortext && valuetype.charAt(0) != 'e') {
@@ -22517,6 +22931,86 @@ More comments yet to come...
       });
     };
     range = scf.TopOfStackValueAndType(sheet, foperand);
+    if (range.type == 'array') {
+      var arr = range.value;
+      var aRow = 0;
+      var aCol = 0;
+      if (foperand.length) {
+        var rOp = scf.OperandAsNumber(sheet, foperand);
+        if (
+          rOp.type.charAt(0) != 'n' ||
+          !Number.isFinite(Number(rOp.value)) ||
+          Number(rOp.value) < 0
+        ) {
+          PushOperand('e#VALUE!', 0);
+          return;
+        }
+        aRow = Math.floor(Number(rOp.value));
+        if (foperand.length) {
+          var cOp = scf.OperandAsNumber(sheet, foperand);
+          if (
+            cOp.type.charAt(0) != 'n' ||
+            !Number.isFinite(Number(cOp.value)) ||
+            Number(cOp.value) < 0
+          ) {
+            PushOperand('e#VALUE!', 0);
+            return;
+          }
+          aCol = Math.floor(Number(cOp.value));
+          if (foperand.length) {
+            scf.FunctionArgsError(fname, operand);
+            return 0;
+          }
+        } else if (arr.rows == 1) {
+          aCol = aRow;
+          aRow = 0;
+        }
+      }
+      if (aRow > arr.rows || aCol > arr.cols) {
+        PushOperand('e#REF!', 0);
+        return;
+      }
+      if (aRow == 0 && aCol == 0) {
+        if (arr.rows == 1 && arr.cols == 1) {
+          var only = arr.cells[0][0];
+          PushOperand(only.type, only.value);
+        } else {
+          PushOperand('array', arr);
+        }
+        return;
+      }
+      if (aRow == 0) {
+        if (arr.rows == 1) {
+          var cCell = arr.cells[0][aCol - 1];
+          PushOperand(cCell.type, cCell.value);
+        } else {
+          var colSlice = [];
+          for (var ir = 0; ir < arr.rows; ir++) colSlice.push([arr.cells[ir][aCol - 1]]);
+          PushOperand('array', {
+            rows: arr.rows,
+            cols: 1,
+            cells: colSlice,
+          });
+        }
+        return;
+      }
+      if (aCol == 0) {
+        if (arr.cols == 1) {
+          var rCell = arr.cells[aRow - 1][0];
+          PushOperand(rCell.type, rCell.value);
+        } else {
+          PushOperand('array', {
+            rows: 1,
+            cols: arr.cols,
+            cells: [arr.cells[aRow - 1].slice()],
+          });
+        }
+        return;
+      }
+      var picked = arr.cells[aRow - 1][aCol - 1];
+      PushOperand(picked.type, picked.value);
+      return;
+    }
     if (range.type != 'range') {
       scf.FunctionArgsError(fname, operand);
       return 0;
@@ -25181,6 +25675,10 @@ More comments yet to come...
         result = 0;
         resulttype = 'n';
       }
+    } else if (value1.type == 'array') {
+      var arrValue = value1.value;
+      result = fname == 'COLUMNS' ? arrValue.cols : arrValue.rows;
+      resulttype = 'n';
     } else {
       result = 0;
       resulttype = 'e#VALUE!';
@@ -27890,13 +28388,13 @@ More comments yet to come...
       for (var c = 0; c < info.ncols; c++) {
         var cell = info.sheetdata.cells[SocialCalc.crToCoord(info.col1num + c, info.row1num + r)];
         row.push(
-          cell
+          cell && cell.valuetype != 'b'
             ? {
                 value: cell.datavalue,
                 type: cell.valuetype,
               }
             : {
-                value: 0,
+                value: '',
                 type: 'b',
               },
         );
@@ -27978,8 +28476,19 @@ More comments yet to come...
         var parts = [];
         for (var j = 0; j < width; j++) {
           var cell = byColumn ? array.cells[j][i] : array.cells[i][j];
-          var text = String(cell.value);
-          parts.push(cell.type.length + ':' + cell.type + ':' + text.length + ':' + text);
+          var ct = cell.type;
+          if (ct == 'b') {
+            parts.push('b:');
+          } else if (ct == 'nl') {
+            parts.push('nl:' + (Number(cell.value) ? '1' : '0'));
+          } else if (ct.charAt(0) == 'n') {
+            parts.push('n:' + String(Number(cell.value) + 0));
+          } else if (ct.charAt(0) == 'e') {
+            parts.push('e:' + ct);
+          } else {
+            var text = String(cell.value);
+            parts.push('t:' + text.length + ':' + text);
+          }
         }
         var key = parts.join('|');
         keys.push(key);
@@ -29907,7 +30416,8 @@ More comments yet to come...
           cclass == charclass.op ||
           cclass == charclass.numstart ||
           cclass == charclass.eof ||
-          cclass == charclass.space
+          cclass == charclass.space ||
+          cclass == charclass.specialstart
         ) {
           if (coordregex.test(str)) {
             t = tokentype.coord;
@@ -29980,8 +30490,12 @@ More comments yet to come...
           str = ch;
           state = parsestate.alpha;
         } else if (cclass == charclass.specialstart) {
-          str = ch;
-          state = parsestate.specialvalue;
+          if (parseinfo.length > 0 && parseinfo[parseinfo.length - 1].type == tokentype.coord) {
+            pushtoken(parseinfo, '#', tokentype.op, '#');
+          } else {
+            str = ch;
+            state = parsestate.specialvalue;
+          }
         } else if (cclass == charclass.op) {
           str = ch;
           if (parseinfo.length > 0) {
@@ -30005,7 +30519,10 @@ More comments yet to come...
           t = tokentype.op;
           if (
             parseinfo.length == 0 ||
-            (last_token_type == charclass.op && last_token_text != ')' && last_token_text != '%')
+            (last_token_type == charclass.op &&
+              last_token_text != ')' &&
+              last_token_text != '%' &&
+              last_token_text != '#')
           ) {
             if (str == '-') {
               str = 'M';
@@ -30110,6 +30627,7 @@ More comments yet to come...
           tprecedence = token_precedence[pii.opcode];
           tstackprecedence = token_precedence[parseinfo[parsestack[parsestack.length - 1]].opcode];
           if (tprecedence >= 0 && tprecedence < tstackprecedence) break;
+          if (ttext == '#' && tstackprecedence < 0 && tprecedence < -tstackprecedence) break;
           if (tprecedence < 0) {
             tprecedence = -tprecedence;
             if (tstackprecedence < 0) tstackprecedence = -tstackprecedence;
@@ -32216,19 +32734,16 @@ More comments yet to come...
     if (rule.errorMessage) {
       const bounded = DV.BoundErrorMessage(rule.errorMessage);
       if (bounded.text) {
-        const prefix = SocialCalc.Constants.s_dvAuthorMessagePrefix || 'Sheet owner note: ';
         return {
-          text: prefix + bounded.text,
+          text: SocialCalc.Constants.s_dvAuthorMessagePrefix + bounded.text,
           authorText: bounded.text,
           isAuthorMessage: true,
           truncated: bounded.truncated,
         };
       }
     }
-    const fallback =
-      SocialCalc.Constants.s_dvDefaultError || 'The value entered does not meet validation rules.';
     return {
-      text: fallback,
+      text: SocialCalc.Constants.s_dvDefaultError,
       authorText: '',
       isAuthorMessage: false,
       truncated: false,
@@ -37302,10 +37817,18 @@ not governed by the terms of the CPAL.
       document.head.appendChild(pageStyleEle);
     }
     var pageSize = attribs.printorientation == 'landscape' ? 'landscape' : 'portrait';
-    var pageMargin = attribs.printmargins || '0.75in';
+    var rawMargin = typeof attribs.printmargins == 'string' ? attribs.printmargins.trim() : '';
+    var pageMargin =
+      /^\d+(?:\.\d+)?(?:in|cm|mm|pt|px)(?:\s+\d+(?:\.\d+)?(?:in|cm|mm|pt|px)){0,3}$/i.test(
+        rawMargin,
+      )
+        ? rawMargin
+        : '0.75in';
     var pageRule = '@page { size: ' + pageSize + '; margin: ' + pageMargin + '; }';
-    if (attribs.printscale && attribs.printscale != 100) {
-      pageRule += ' .sc-print-area { zoom: ' + attribs.printscale / 100 + '; }';
+    var rawScale = Number(attribs.printscale);
+    if (Number.isFinite(rawScale) && rawScale > 0 && rawScale != 100) {
+      var clampedScale = Math.max(10, Math.min(400, rawScale));
+      pageRule += ' .sc-print-area { zoom: ' + clampedScale / 100 + '; }';
     }
     pageStyleEle.textContent = pageRule;
   };

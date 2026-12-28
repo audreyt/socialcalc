@@ -74,8 +74,16 @@ of commands. The supported formulas are:
 
 - `SORT(range_or_array, [sort_column], [is_ascending], [sort_column2, is_ascending2, ...])`
   Omitted column and direction default to the first column ascending; negative
-  directions sort descending.
+  directions sort descending. Sort order is numbers, then text (case-insensitive,
+  ties preserve source order), then logical values (`FALSE` before `TRUE`,
+  ranked distinctly from numbers `0`/`1`), then errors; blank cells remain blank
+  and always sort last in both ascending and descending order (following Google
+  Sheets where Excel fills spilled blanks with `0`).
 - `UNIQUE(range_or_array, [by_column], [exactly_once])`
+  Comparison is case-sensitive on text (following Google Sheets where Excel
+  folds case), keeps logical values (`TRUE`/`FALSE`) distinct from numbers
+  (`1`/`0`), merges equal numbers across display formats (`1`, `$1`, `100%`),
+  and preserves blanks as blank.
 - `FILTER(array, include, [if_empty])` `include`'s height or width must match
   `array`; a nonzero/error `include` element keeps/propagates, a zero or
   blank element drops. An empty result returns `if_empty`, or `#CALC!` if
@@ -106,6 +114,17 @@ of commands. The supported formulas are:
 - `EXPAND(array, rows, [columns], [pad_with])` `rows`/`columns` must each be
   at least `array`'s corresponding extent; new cells are padded with
   `pad_with` (default `#N/A`).
+- Array operators: unary (`-`, `+`, `%`) and binary (`+`, `-`, `*`, `/`, `^`,
+  `&`, `<`, `<=`, `=`, `>=`, `>`, `<>`) operators evaluate element-wise over
+  dynamic arrays and ranges with scalar and `R×1` / `1×C` broadcasting;
+  incompatible dimensions return `#VALUE!` and results above the spill limit
+  return `#NUM!`.
+- `INDEX`, `ROWS`, and `COLUMNS` accept dynamic arrays as well as ranges, and
+  bare range formulas (such as `=A1:A3`) spill their values when evaluated as a
+  cell formula.
+- Spill range references (`A1#`, `Sheet2!A1#`) resolve to the live spilled
+  rectangle of an anchor cell, propagate `#SPILL!` when the anchor is blocked,
+  and return `#REF!` on non-spilling cells.
 
 Each result spills from its anchor. A collision with a non-empty, merged, or
 user-owned cell returns `#SPILL!` and preserves the blocking cells. Spills are

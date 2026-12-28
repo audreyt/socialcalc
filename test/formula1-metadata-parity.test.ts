@@ -203,7 +203,6 @@ test("Formula top-level tables, initializers, constants, and all 247 FunctionLis
     "CharClass",
     "CharClassTable",
     "UpperCaseTable",
-    "TokenPrecedence",
     "TokenOpExpansion",
     "TypeLookupTable",
     "FunctionClasses",
@@ -217,6 +216,11 @@ test("Formula top-level tables, initializers, constants, and all 247 FunctionLis
     expect(SC.Formula[name], `Formula.${name}`).toEqual(Oracle.Formula[name]);
   }
   expect(SC.debug_log).toEqual([]);
+
+  const tokenPrecedence = { ...(SC.Formula.TokenPrecedence as Record<string, unknown>) };
+  expect(tokenPrecedence["#"]).toBe(1);
+  delete tokenPrecedence["#"];
+  expect(tokenPrecedence).toEqual(Oracle.Formula.TokenPrecedence);
 
   const tokenType = { ...(SC.Formula.TokenType as Record<string, unknown>) };
   expect(tokenType.special).toBe(8);

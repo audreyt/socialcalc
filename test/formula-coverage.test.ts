@@ -945,13 +945,14 @@ test("parser/evaluator error and helper branches", async () => {
   ]);
   await recalcSheet(SC, sheet);
 
-  // Range returned but not allowed
+  // Bare range materializes to an array for dynamic spilling when allowrangereturn=false
   const rangeResult = SC.Formula.evaluate_parsed_formula(
     SC.Formula.ParseFormulaIntoTokens("A1:A2"),
     sheet,
     false,
   );
-  expect(rangeResult.error).toBeTruthy();
+  expect(rangeResult.type).toBe("array");
+  expect(rangeResult.error).toBe("");
 
   // Range return allowed
   const rangeOk = SC.Formula.evaluate_parsed_formula(
@@ -1595,8 +1596,10 @@ test("INDEX via named range and with name operand", async () => {
   expect(getVT("C4")).toBe("e#VALUE!");
   expect(getVT("C5").charAt(0)).toBe("e");
   expect(getVT("C6")).toBe("e#VALUE!");
-  // 0,0 returns the whole range → error "results in range" at top level
-  expect(getVT("C7").charAt(0)).toBe("e");
+  // 0,0 returns the whole range and spills into C7:D8
+  expect(getVT("C7")).toBe("n");
+  expect(getDV("C7")).toBe(10);
+  expect(getDV("D8")).toBe(40);
 });
 
 test("CountifSumifFunctions error paths", async () => {
@@ -2809,7 +2812,7 @@ test("EvaluatePolish: range return — sheetname formatting (L896 swap, L900 els
   expect(r2.value).toBe("A1:A2");
 });
 
-test("EvaluatePolish: range-return refused when allowrangereturn=false (L903)", async () => {
+test("EvaluatePolish: bare range materializes array when allowrangereturn=false", async () => {
   const SC = await loadSocialCalc();
   resetFormulaGlobals(SC);
   const sheet = new SC.Sheet();
@@ -2818,8 +2821,8 @@ test("EvaluatePolish: range-return refused when allowrangereturn=false (L903)", 
     sheet,
     false,
   );
-  expect(r.type).toBe("e");
-  expect(r.error).toBeTruthy();
+  expect(r.type).toBe("array");
+  expect(r.error).toBe("");
 });
 
 test("EvaluatePolish: numeric overflow → e#NUM! (L915)", async () => {

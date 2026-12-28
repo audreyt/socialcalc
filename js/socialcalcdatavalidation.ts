@@ -255,19 +255,16 @@ DV.FormatValidationNotice = function (
   if (rule.errorMessage) {
     const bounded = DV.BoundErrorMessage(rule.errorMessage);
     if (bounded.text) {
-      const prefix = SocialCalc.Constants.s_dvAuthorMessagePrefix || "Sheet owner note: ";
       return {
-        text: prefix + bounded.text,
+        text: SocialCalc.Constants.s_dvAuthorMessagePrefix + bounded.text,
         authorText: bounded.text,
         isAuthorMessage: true,
         truncated: bounded.truncated,
       };
     }
   }
-  const fallback =
-    SocialCalc.Constants.s_dvDefaultError || "The value entered does not meet validation rules.";
   return {
-    text: fallback,
+    text: SocialCalc.Constants.s_dvDefaultError,
     authorText: "",
     isAuthorMessage: false,
     truncated: false,

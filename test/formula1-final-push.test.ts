@@ -48,7 +48,7 @@ test("EvaluatePolish: scripted numeric comparison reaches <> false continuation"
   const SC = await loadSC();
   const sheet = new SC.Sheet();
   const scriptedNotEqual = makeScriptedTokenText([
-    ...Array<string>(11).fill("not-an-operator"),
+    ...Array<string>(12).fill("not-an-operator"),
     "N",
     ...Array<string>(6).fill("not-an-operator"),
   ]);
@@ -67,7 +67,7 @@ test("EvaluatePolish: scripted text comparison reaches <> false continuation", a
   const SC = await loadSC();
   const sheet = new SC.Sheet();
   const scriptedNotEqual = makeScriptedTokenText([
-    ...Array<string>(11).fill("not-an-operator"),
+    ...Array<string>(12).fill("not-an-operator"),
     "N",
     ...Array<string>(6).fill("not-an-operator"),
   ]);

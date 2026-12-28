@@ -2827,9 +2827,9 @@ TableEditorSC.EditorSaveEdit = function (editor: any, text: any) {
             dvWarnInfo.text,
             "warn",
             function () {
-              if (editor.inputBox) editor.inputBox.ShowInputBox(false);
+              editor.inputBox.ShowInputBox(false);
               editor.state = "start";
-              if (editor.cellhandles) editor.cellhandles.ShowCellHandles(true);
+              editor.cellhandles.ShowCellHandles(true);
               commitEdit();
             },
             function () {
@@ -5007,7 +5007,7 @@ TableEditorSC.ValidationNotice = function (editor: any) {
 
   this.keepButton = document.createElement("button");
   this.keepButton.setAttribute("type", "button");
-  this.keepButton.textContent = SocialCalc.Constants.s_dvWarnContinue || "Keep value";
+  this.keepButton.textContent = SocialCalc.Constants.s_dvWarnContinue;
   TableEditorSC.setStyles(this.keepButton, "display:none;margin-right:4px;");
   this.keepButton.addEventListener("click", () => {
     this.Confirm();
@@ -5016,7 +5016,7 @@ TableEditorSC.ValidationNotice = function (editor: any) {
 
   this.dismissButton = document.createElement("button");
   this.dismissButton.setAttribute("type", "button");
-  this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss || "Dismiss";
+  this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss;
   this.dismissButton.addEventListener("click", () => {
     this.Dismiss();
   });
@@ -5032,7 +5032,7 @@ TableEditorSC.ValidationNotice.prototype.Show = function (
   onConfirm?: (() => void) | null,
   onCancel?: (() => void) | null,
 ) {
-  this.coord = this.editor && this.editor.ecell ? this.editor.ecell.coord : null;
+  this.coord = this.editor.ecell ? this.editor.ecell.coord : null;
   this.mode = mode;
   this.onConfirm = onConfirm || null;
   this.onCancel = onCancel || null;
@@ -5041,10 +5041,10 @@ TableEditorSC.ValidationNotice.prototype.Show = function (
   this.main.setAttribute("data-dv-mode", mode);
   if (mode == "warn") {
     this.keepButton.style.display = "inline-block";
-    this.dismissButton.textContent = SocialCalc.Constants.s_dvWarnCancel || "Cancel";
+    this.dismissButton.textContent = SocialCalc.Constants.s_dvWarnCancel;
   } else {
     this.keepButton.style.display = "none";
-    this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss || "Dismiss";
+    this.dismissButton.textContent = SocialCalc.Constants.s_dvNoticeDismiss;
   }
   this.main.style.display = "block";
 };

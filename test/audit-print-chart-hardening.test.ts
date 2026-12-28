@@ -48,7 +48,13 @@ test("RenderCell splits valid cssc tokens without throwing and drops cssc when u
     expect(seenClasses).toEqual(["safe-a", "safe_b"]);
 
     seenClasses.length = 0;
+    sheet.cells.A1.cssc = "bad!token  @nope";
+    ctx.RenderSheet(null, { type: "html" });
+    expect(seenClasses).toEqual([]);
+
+    seenClasses.length = 0;
     SC.Callbacks.untrustedContent = true;
+    sheet.cells.A1.cssc = "safe-a";
     const ctxUntrusted = new SC.RenderContext(sheet);
     ctxUntrusted.RenderSheet(null, { type: "html" });
     expect(seenClasses).toEqual([]);
@@ -68,6 +74,19 @@ test("Chart.ExtractSourceData and RenderChartSVG cap oversized ranges without ge
   expect(data.series).toEqual([]);
   const svg = SC.Chart.RenderChartSVG(sheet, sheet.charts.c1);
   expect(svg.length).toBeLessThan(2000);
+
+  const wideSheet = new SC.Sheet();
+  const lines = ["version:1.5"];
+  for (let c = 1; c <= 68; c++) {
+    const col = SC.crToCoord(c, 1).replace(/\d+$/, "");
+    lines.push(`cell:${col}1:t:S${c}`);
+    lines.push(`cell:${col}2:v:${c}`);
+  }
+  lines.push("chart:c2:0:A1:480:320:0:1:Wide:1:right:X:Y:A1\\cBP2");
+  lines.push("sheet:c:68:r:2");
+  wideSheet.ParseSheetSave(lines.join("\n"));
+  const wideData = SC.Chart.ExtractSourceData(wideSheet, wideSheet.charts.c2);
+  expect(wideData.series.length).toBe(SC.Chart.MAX_SERIES);
 });
 
 test("EditorSheetStatusCallback handles commandrejected without alert and surfaces reason in statusline", async () => {
@@ -81,4 +100,6 @@ test("EditorSheetStatusCallback handles commandrejected without alert and surfac
     {},
   );
   expect(status).toContain("Cannot change part of a spilled array.");
+  const fallbackStatus = SC.EditorGetStatuslineString(editor, "commandrejected", "", {});
+  expect(fallbackStatus).toContain("commandrejected");
 });

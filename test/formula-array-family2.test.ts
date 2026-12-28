@@ -778,10 +778,11 @@ test("named ranges materialize for the new function family", async () => {
   ]);
 });
 
-test("array operands from the new family reject every binary operator", async () => {
+test("array operands from the new family evaluate binary operators element-wise and reject mismatched shapes", async () => {
   const { evaluate } = await setup(GRID);
-  for (const op of ["M", "P", "%", "&", "<", "L", "=", "G", ">", "N", "+", "-", "*", "/", "^"]) {
-    expect(evaluate(`TRANSPOSE(A1:C3)${op}1`).type.charAt(0)).toBe("e");
-    expect(evaluate(`SEQUENCE(2)${op}1`).type.charAt(0)).toBe("e");
+  for (const op of ["+", "-", "*", "/", "^", "&", "<", "<=", "=", ">=", ">", "<>"]) {
+    expect(evaluate(`TRANSPOSE(A1:C3)${op}1`).type).toBe("array");
+    expect(evaluate(`SEQUENCE(2)${op}1`).type).toBe("array");
   }
+  expect(evaluate("TRANSPOSE(A1:C3)+SEQUENCE(2)").type).toBe("e#VALUE!");
 });

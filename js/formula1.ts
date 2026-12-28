@@ -303,6 +303,7 @@ FormulaMut.IsValidQuartileExcPosition = function (n, quart) {
 
 FormulaMut.TokenPrecedence = {
   "!": 1,
+  "#": 1,
   ":": 2,
   ",": 2,
   M: -3,
@@ -985,6 +986,186 @@ function evaluateRangePair(
   return { type: "array", value: { rows, cols, cells } };
 }
 
+function toArrayOperand(
+  sheet: SocialCalc.Sheet,
+  op: SocialCalc.FormulaValueResult,
+): { array?: SocialCalc.FormulaArrayValue; error?: SocialCalc.FormulaOperandType } {
+  const F = SocialCalc.Formula;
+  if (op.type == "array") return { array: op.value as SocialCalc.FormulaArrayValue };
+  if (op.type == "range") {
+    const ri = F.DecodeRangeParts(sheet, op.value);
+    if (!ri) return { error: "e#REF!" };
+    if (
+      ri.nrows > F.SPILL_MAX_ROW ||
+      ri.ncols > F.SPILL_MAX_COL ||
+      ri.nrows * ri.ncols > F.SPILL_MAX_CELLS
+    ) {
+      return { error: "e#NUM!" };
+    }
+    return { array: F.MaterializeArray(sheet, op)! };
+  }
+  if (op.type == "coord") {
+    const cv = F.OperandValueAndType(sheet, [{ type: "coord", value: op.value }]);
+    return {
+      array: {
+        rows: 1,
+        cols: 1,
+        cells: [[{ type: cv.type, value: cv.type == "b" ? "" : cv.value }]],
+      },
+    };
+  }
+  if (op.type == "lambda") return { error: "e#VALUE!" };
+  return { array: { rows: 1, cols: 1, cells: [[{ type: op.type, value: op.value }]] } };
+}
+
+function evaluateArrayUnary(
+  sheet: SocialCalc.Sheet,
+  op: string,
+  arg: SocialCalc.FormulaValueResult,
+): SocialCalc.FormulaValueResult {
+  const F = SocialCalc.Formula;
+  const arr = toArrayOperand(sheet, arg).array!;
+  const tbl =
+    op == "M"
+      ? F.TypeLookupTable.unaryminus
+      : op == "P"
+        ? F.TypeLookupTable.unaryplus
+        : F.TypeLookupTable.unarypercent;
+  const cells: SocialCalc.FormulaArrayCell[][] = [];
+  for (let r = 0; r < arr.rows; r++) {
+    const row: SocialCalc.FormulaArrayCell[] = [];
+    for (let c = 0; c < arr.cols; c++) {
+      const cell = arr.cells[r]![c]!;
+      const n1 = F.OperandAsNumber(sheet, [{ type: cell.type, value: cell.value }]);
+      const rt = F.LookupResultType(n1.type, n1.type, tbl);
+      if (rt.charAt(0) == "e") {
+        row.push({ type: rt, value: 0 });
+      } else {
+        const nv = op == "M" ? -n1.value : op == "P" ? n1.value : 0.01 * n1.value;
+        row.push({ type: rt, value: nv });
+      }
+    }
+    cells.push(row);
+  }
+  return { type: "array", value: { rows: arr.rows, cols: arr.cols, cells } };
+}
+
+function evalArrayBinaryCell(
+  sheet: SocialCalc.Sheet,
+  op: string,
+  c1: SocialCalc.FormulaArrayCell,
+  c2: SocialCalc.FormulaArrayCell,
+): SocialCalc.FormulaArrayCell {
+  const F = SocialCalc.Formula;
+  if (op == "&") {
+    const s1 = F.OperandAsText(sheet, [{ type: c1.type, value: c1.value }]);
+    const s2 = F.OperandAsText(sheet, [{ type: c2.type, value: c2.value }]);
+    const ct = F.LookupResultType(s1.type, s2.type, F.TypeLookupTable.concat);
+    return ct.charAt(0) == "e" ? { type: ct, value: 0 } : { type: ct, value: s1.value + s2.value };
+  }
+  if (op == "<" || op == "L" || op == "=" || op == "G" || op == ">" || op == "N") {
+    if (c1.type.charAt(0) == "e") return { type: c1.type, value: 0 };
+    if (c2.type.charAt(0) == "e") return { type: c2.type, value: 0 };
+    let cc = 0;
+    if (c1.type.charAt(0) == "n" && c2.type.charAt(0) == "n") {
+      const n1 = Number(c1.value),
+        n2 = Number(c2.value);
+      if (op == "<") cc = n1 < n2 ? 1 : 0;
+      else if (op == "L") cc = n1 <= n2 ? 1 : 0;
+      else if (op == "=") cc = n1 == n2 ? 1 : 0;
+      else if (op == "G") cc = n1 >= n2 ? 1 : 0;
+      else if (op == ">") cc = n1 > n2 ? 1 : 0;
+      else cc = n1 != n2 ? 1 : 0;
+    } else {
+      const lt = c1.type.charAt(0),
+        rt2 = c2.type.charAt(0);
+      const lv = (
+        lt == "n"
+          ? SocialCalc.format_number_for_display(c1.value as number, "n", "")
+          : lt == "b"
+            ? ""
+            : String(c1.value)
+      ).toLowerCase();
+      const rv = (
+        rt2 == "n"
+          ? SocialCalc.format_number_for_display(c2.value as number, "n", "")
+          : rt2 == "b"
+            ? ""
+            : String(c2.value)
+      ).toLowerCase();
+      if (op == "<") cc = lv < rv ? 1 : 0;
+      else if (op == "L") cc = lv <= rv ? 1 : 0;
+      else if (op == "=") cc = lv == rv ? 1 : 0;
+      else if (op == "G") cc = lv >= rv ? 1 : 0;
+      else if (op == ">") cc = lv > rv ? 1 : 0;
+      else cc = lv != rv ? 1 : 0;
+    }
+    return { type: "nl", value: cc };
+  }
+  const a1 = F.OperandAsNumber(sheet, [{ type: c1.type, value: c1.value }]);
+  const a2 = F.OperandAsNumber(sheet, [{ type: c2.type, value: c2.value }]);
+  let ar = F.LookupResultType(a1.type, a2.type, F.TypeLookupTable.plus);
+  if (ar.charAt(0) == "e") return { type: ar, value: 0 };
+  let ov: number;
+  if (op == "+") ov = a1.value + a2.value;
+  else if (op == "-") ov = a1.value - a2.value;
+  else if (op == "*") ov = a1.value * a2.value;
+  else if (op == "/") {
+    if (a2.value == 0) return { type: "e#DIV/0!", value: 0 };
+    ov = a1.value / a2.value;
+  } else {
+    ov = Math.pow(a1.value, a2.value);
+    ar = "n";
+  }
+  if (isNaN(ov) || !isFinite(ov)) return { type: "e#NUM!", value: 0 };
+  return { type: ar, value: ov };
+}
+
+function evaluateArrayBinary(
+  sheet: SocialCalc.Sheet,
+  op: string,
+  left: SocialCalc.FormulaValueResult,
+  right: SocialCalc.FormulaValueResult,
+): SocialCalc.FormulaValueResult {
+  const F = SocialCalc.Formula;
+  const lArg = toArrayOperand(sheet, left);
+  const rArg = toArrayOperand(sheet, right);
+  if (lArg.error) return { type: lArg.error, value: 0 };
+  if (rArg.error) return { type: rArg.error, value: 0 };
+  const la = lArg.array!,
+    ra = rArg.array!;
+  if (
+    (la.rows != ra.rows && la.rows != 1 && ra.rows != 1) ||
+    (la.cols != ra.cols && la.cols != 1 && ra.cols != 1)
+  ) {
+    return { type: "e#VALUE!", value: 0 };
+  }
+  const outR = Math.max(la.rows, ra.rows),
+    outC = Math.max(la.cols, ra.cols);
+  if (outR > F.SPILL_MAX_ROW || outC > F.SPILL_MAX_COL || outR * outC > F.SPILL_MAX_CELLS) {
+    return { type: "e#NUM!", value: 0 };
+  }
+  const cells: SocialCalc.FormulaArrayCell[][] = [];
+  let characters = 0;
+  for (let br = 0; br < outR; br++) {
+    const bRow: SocialCalc.FormulaArrayCell[] = [];
+    const lr = la.rows == 1 ? 0 : br;
+    const rr = ra.rows == 1 ? 0 : br;
+    for (let bc = 0; bc < outC; bc++) {
+      const lc = la.cols == 1 ? 0 : bc;
+      const rc = ra.cols == 1 ? 0 : bc;
+      const cell = evalArrayBinaryCell(sheet, op, la.cells[lr]![lc]!, ra.cells[rr]![rc]!);
+      if (typeof cell.value === "string") {
+        characters += cell.value.length;
+        if (characters > 1_000_000) return { type: "e#VALUE!", value: 0 };
+      }
+      bRow.push(cell);
+    }
+    cells.push(bRow);
+  }
+  return { type: "array", value: { rows: outR, cols: outC, cells } };
+}
+
 FormulaMut.EvaluatePolish = function (parseinfo, revpolish, sheet, allowrangereturn) {
   var scf = SocialCalc.Formula;
   var scc = SocialCalc.Constants;
@@ -1075,24 +1256,42 @@ FormulaMut.EvaluatePolish = function (parseinfo, revpolish, sheet, allowrangeret
         // Nothing on the stack...
         return missingOperandError;
       }
-      if (ttext !== ":" && ttext !== "!") {
+      if (ttext !== ":" && ttext !== "!" && ttext !== "#") {
         const unary = ttext === "M" || ttext === "P" || ttext === "%";
         const first = operand.length - (unary ? 1 : 2);
         for (let k = Math.max(0, first); k < operand.length; k++) {
           if (operand[k].type === "name") operand[k] = scf.LookupName(sheet, operand[k].value);
-          if (operand[k].type === "array" || (unary && operand[k].type === "range")) {
+        }
+        if (unary && first >= 0) {
+          const target = operand[first];
+          if (target.type === "array" || target.spillRef) {
+            const result = evaluateArrayUnary(
+              sheet,
+              ttext,
+              scf.TopOfStackValueAndType(sheet, operand),
+            );
+            PushOperand(result.type, result.value);
+            continue;
+          }
+          if (target.type === "range") {
             return { value: 0, type: "e#VALUE!", error: "#VALUE!" };
           }
-        }
-        if (
-          !unary &&
-          first >= 0 &&
-          (operand[first].type === "range" || operand[first + 1].type === "range")
-        ) {
-          const result = evaluateRangePair(sheet, prii, [operand[first], operand[first + 1]]);
-          operand.length = first;
-          operand.push(result);
-          continue;
+        } else if (!unary && first >= 0) {
+          const a = operand[first];
+          const b = operand[first + 1];
+          if (a.type === "array" || a.spillRef || b.type === "array" || b.spillRef) {
+            const rArg = scf.TopOfStackValueAndType(sheet, operand);
+            const lArg = scf.TopOfStackValueAndType(sheet, operand);
+            const result = evaluateArrayBinary(sheet, ttext, lArg, rArg);
+            PushOperand(result.type, result.value);
+            continue;
+          }
+          if (a.type === "range" || b.type === "range") {
+            const result = evaluateRangePair(sheet, prii, [a, b]);
+            operand.length = first;
+            operand.push(result);
+            continue;
+          }
         }
       }
 
@@ -1153,6 +1352,46 @@ FormulaMut.EvaluatePolish = function (parseinfo, revpolish, sheet, allowrangeret
           errortext = errortext || value1.error;
         }
         PushOperand(value1.type, value1.value); // push sheetname with coord or range on that sheet
+      } else if (ttext == "#") {
+        var spillTarget = scf.TopOfStackValueAndType(sheet, operand);
+        if (spillTarget.type == "coord") {
+          var targetSheet: SocialCalc.Sheet | null = sheet;
+          var targetCoord = String(spillTarget.value);
+          var sheetSuffix = "";
+          var bangPos = targetCoord.indexOf("!");
+          if (bangPos >= 0) {
+            sheetSuffix = targetCoord.substring(bangPos);
+            targetSheet = scf.FindInSheetCache(targetCoord.substring(bangPos + 1))!;
+            targetCoord = targetCoord.substring(0, bangPos);
+          }
+          var plainAnchor = scf.PlainCoord(targetCoord);
+          var anchorCell = targetSheet.cells[plainAnchor];
+          if (!anchorCell) {
+            PushOperand("e#REF!", 0);
+          } else if (anchorCell.spillrows && anchorCell.spillcols) {
+            var anchorCr = SocialCalc.coordToCr(plainAnchor);
+            var endCoord = SocialCalc.crToCoord(
+              anchorCr.col + anchorCell.spillcols - 1,
+              anchorCr.row + anchorCell.spillrows - 1,
+            );
+            operand.push({
+              type: "range",
+              value: plainAnchor + sheetSuffix + "|" + endCoord + "|0",
+              spillRef: true,
+            });
+          } else if (anchorCell.valuetype && anchorCell.valuetype.charAt(0) == "e") {
+            PushOperand(
+              anchorCell.valuetype.length > 1 ? anchorCell.valuetype : "e" + anchorCell.errors,
+              0,
+            );
+          } else {
+            PushOperand("e#REF!", 0);
+          }
+        } else if (spillTarget.type.charAt(0) == "e") {
+          PushOperand(spillTarget.type, 0);
+        } else {
+          PushOperand("e#REF!", 0);
+        }
       }
 
       // Comparison operators: < L = G > N (< <= = >= > <>)
@@ -1353,18 +1592,35 @@ FormulaMut.EvaluatePolish = function (parseinfo, revpolish, sheet, allowrangeret
     // error value
     errortext = errortext || tostype.substring(1) || scc.s_calcerrerrorvalueinformula;
   } else if (tostype == "range") {
-    vmatch = value.match(/^(.*)\|(.*)\|/);
-    smatch = vmatch[1].indexOf("!");
-    if (smatch >= 0) {
-      // swap sheetname
-      vmatch[1] =
-        vmatch[1].substring(smatch + 1) + "!" + vmatch[1].substring(0, smatch).toUpperCase();
-    } else {
-      vmatch[1] = vmatch[1].toUpperCase();
-    }
-    value = vmatch[1] + ":" + vmatch[2].toUpperCase();
     if (!allowrangereturn) {
-      errortext = scc.s_formularangeresult + " " + value;
+      var bareRangeInfo = scf.DecodeRangeParts(sheet, value);
+      if (!bareRangeInfo) {
+        valuetype = "e#REF!";
+        value = 0;
+        errortext = "#REF!";
+      } else if (
+        bareRangeInfo.nrows > scf.SPILL_MAX_ROW ||
+        bareRangeInfo.ncols > scf.SPILL_MAX_COL ||
+        bareRangeInfo.nrows * bareRangeInfo.ncols > scf.SPILL_MAX_CELLS
+      ) {
+        valuetype = "e#SPILL!";
+        value = 0;
+        errortext = "#SPILL!";
+      } else {
+        valuetype = "array";
+        value = scf.MaterializeArray(sheet, { type: "range", value: value })!;
+      }
+    } else {
+      vmatch = value.match(/^(.*)\|(.*)\|/);
+      smatch = vmatch[1].indexOf("!");
+      if (smatch >= 0) {
+        // swap sheetname
+        vmatch[1] =
+          vmatch[1].substring(smatch + 1) + "!" + vmatch[1].substring(0, smatch).toUpperCase();
+      } else {
+        vmatch[1] = vmatch[1].toUpperCase();
+      }
+      value = vmatch[1] + ":" + vmatch[2].toUpperCase();
     }
   }
 
@@ -4901,6 +5157,78 @@ FormulaMut.IndexFunction = function (fname, operand, foperand, sheet) {
   };
 
   range = scf.TopOfStackValueAndType(sheet, foperand); // get range
+  if (range.type == "array") {
+    var arr = range.value as SocialCalc.FormulaArrayValue;
+    var aRow = 0;
+    var aCol = 0;
+    if (foperand.length) {
+      var rOp = scf.OperandAsNumber(sheet, foperand);
+      if (
+        rOp.type.charAt(0) != "n" ||
+        !Number.isFinite(Number(rOp.value)) ||
+        Number(rOp.value) < 0
+      ) {
+        PushOperand("e#VALUE!", 0);
+        return;
+      }
+      aRow = Math.floor(Number(rOp.value));
+      if (foperand.length) {
+        var cOp = scf.OperandAsNumber(sheet, foperand);
+        if (
+          cOp.type.charAt(0) != "n" ||
+          !Number.isFinite(Number(cOp.value)) ||
+          Number(cOp.value) < 0
+        ) {
+          PushOperand("e#VALUE!", 0);
+          return;
+        }
+        aCol = Math.floor(Number(cOp.value));
+        if (foperand.length) {
+          scf.FunctionArgsError(fname, operand);
+          return 0;
+        }
+      } else if (arr.rows == 1) {
+        aCol = aRow;
+        aRow = 0;
+      }
+    }
+    if (aRow > arr.rows || aCol > arr.cols) {
+      PushOperand("e#REF!", 0);
+      return;
+    }
+    if (aRow == 0 && aCol == 0) {
+      if (arr.rows == 1 && arr.cols == 1) {
+        var only = arr.cells[0]![0]!;
+        PushOperand(only.type, only.value);
+      } else {
+        PushOperand("array", arr);
+      }
+      return;
+    }
+    if (aRow == 0) {
+      if (arr.rows == 1) {
+        var cCell = arr.cells[0]![aCol - 1]!;
+        PushOperand(cCell.type, cCell.value);
+      } else {
+        var colSlice: SocialCalc.FormulaArrayCell[][] = [];
+        for (var ir = 0; ir < arr.rows; ir++) colSlice.push([arr.cells[ir]![aCol - 1]!]);
+        PushOperand("array", { rows: arr.rows, cols: 1, cells: colSlice });
+      }
+      return;
+    }
+    if (aCol == 0) {
+      if (arr.cols == 1) {
+        var rCell = arr.cells[aRow - 1]![0]!;
+        PushOperand(rCell.type, rCell.value);
+      } else {
+        PushOperand("array", { rows: 1, cols: arr.cols, cells: [arr.cells[aRow - 1]!.slice()] });
+      }
+      return;
+    }
+    var picked = arr.cells[aRow - 1]![aCol - 1]!;
+    PushOperand(picked.type, picked.value);
+    return;
+  }
   if (range.type != "range") {
     scf.FunctionArgsError(fname, operand);
     return 0;
@@ -8276,6 +8604,10 @@ FormulaMut.ColumnsRowsFunctions = function (fname, operand, foperand, sheet) {
       result = 0;
       resulttype = "n";
     }
+  } else if (value1.type == "array") {
+    var arrValue = value1.value as SocialCalc.FormulaArrayValue;
+    result = fname == "COLUMNS" ? arrValue.cols : arrValue.rows;
+    resulttype = "n";
   } else {
     result = 0;
     resulttype = "e#VALUE!";
@@ -12260,7 +12592,11 @@ FormulaMut.MaterializeArray = function (sheet, value) {
     var row = [];
     for (var c = 0; c < info.ncols; c++) {
       var cell = info.sheetdata.cells[SocialCalc.crToCoord(info.col1num + c, info.row1num + r)];
-      row.push(cell ? { value: cell.datavalue, type: cell.valuetype } : { value: 0, type: "b" });
+      row.push(
+        cell && cell.valuetype != "b"
+          ? { value: cell.datavalue, type: cell.valuetype }
+          : { value: "", type: "b" },
+      );
     }
     cells.push(row);
   }
@@ -12344,8 +12680,19 @@ FormulaMut.DynamicArrayFunctions = function (
       var parts: string[] = [];
       for (var j = 0; j < width; j++) {
         var cell = byColumn ? array.cells[j]![i]! : array.cells[i]![j]!;
-        var text = String(cell.value);
-        parts.push(cell.type.length + ":" + cell.type + ":" + text.length + ":" + text);
+        var ct = cell.type;
+        if (ct == "b") {
+          parts.push("b:");
+        } else if (ct == "nl") {
+          parts.push("nl:" + (Number(cell.value) ? "1" : "0"));
+        } else if (ct.charAt(0) == "n") {
+          parts.push("n:" + String(Number(cell.value) + 0));
+        } else if (ct.charAt(0) == "e") {
+          parts.push("e:" + ct);
+        } else {
+          var text = String(cell.value);
+          parts.push("t:" + text.length + ":" + text);
+        }
       }
       var key = parts.join("|");
       keys.push(key);

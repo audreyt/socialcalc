@@ -146,7 +146,8 @@ FormulaParseMut.ParseFormulaIntoTokens = function (line: string): SocialCalc.For
         cclass == charclass.op ||
         cclass == charclass.numstart ||
         cclass == charclass.eof ||
-        cclass == charclass.space
+        cclass == charclass.space ||
+        cclass == charclass.specialstart
       ) {
         if (coordregex.test(str)) {
           t = tokentype.coord;
@@ -228,8 +229,12 @@ FormulaParseMut.ParseFormulaIntoTokens = function (line: string): SocialCalc.For
         str = ch;
         state = parsestate.alpha;
       } else if (cclass == charclass.specialstart) {
-        str = ch;
-        state = parsestate.specialvalue;
+        if (parseinfo.length > 0 && parseinfo[parseinfo.length - 1]!.type == tokentype.coord) {
+          pushtoken(parseinfo, "#", tokentype.op, "#");
+        } else {
+          str = ch;
+          state = parsestate.specialvalue;
+        }
       } else if (cclass == charclass.op) {
         str = ch;
         if (parseinfo.length > 0) {
@@ -257,7 +262,10 @@ FormulaParseMut.ParseFormulaIntoTokens = function (line: string): SocialCalc.For
         t = tokentype.op;
         if (
           parseinfo.length == 0 ||
-          (last_token_type == charclass.op && last_token_text != ")" && last_token_text != "%")
+          (last_token_type == charclass.op &&
+            last_token_text != ")" &&
+            last_token_text != "%" &&
+            last_token_text != "#")
         ) {
           // Unary operator
           if (str == "-") {
@@ -392,6 +400,7 @@ FormulaParseMut.ConvertInfixToPolish = function (
         tprecedence = token_precedence[pii.opcode];
         tstackprecedence = token_precedence[parseinfo[parsestack[parsestack.length - 1]].opcode];
         if (tprecedence >= 0 && tprecedence < tstackprecedence) break;
+        if (ttext == "#" && tstackprecedence < 0 && tprecedence < -tstackprecedence) break;
         if (tprecedence < 0) {
           tprecedence = -tprecedence;
           if (tstackprecedence < 0) tstackprecedence = -tstackprecedence;

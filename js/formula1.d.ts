@@ -18,6 +18,7 @@ declare namespace SocialCalc {
    */
   type FormulaOpcode =
     | "!"
+    | "#"
     | ":"
     | ","
     | "%"

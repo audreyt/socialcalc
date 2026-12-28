@@ -650,7 +650,6 @@ Chart.ExtractSourceData = function (sheet: SocialCalc.Sheet, chart: ChartRecord)
 
     const minorCap = Math.min(minorLen, minorStart + Chart.MAX_POINTS_PER_SERIES);
     for (let m = majorStart; m < majorLen; m++) {
-      if (!isScatter && series.length >= Chart.MAX_SERIES) break;
       let name = "Series " + (series.length + 1);
       const values: number[] = [];
       for (let n = minorStart; n < minorCap; n++) {

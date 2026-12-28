@@ -79,19 +79,28 @@ test("remaining Constants string data leaves match the oracle 3.0.8 baseline byt
   const SC = await loadSocialCalc();
   const Oracle = loadOracleSocialCalc();
   const candidate = pickRemainingStringLeaves(SC.Constants);
-  // 188 oracle-matched leaves + 2 post-3.0.8 additions with no oracle
+  // 188 oracle-matched leaves + 6 post-3.0.8 additions with no oracle
   // counterpart, carved out before the whole-object comparison, same as
   // the s_fdef_/s_farg_ post-3.0.8 carve-out below:
   // - defaultLockedComment (sheet-protection lock hint)
   // - s_dvDefaultError (default data-validation rejection message)
-  expect(Object.keys(candidate).length).toBe(190);
+  // - s_dvAuthorMessagePrefix / s_dvNoticeDismiss / s_dvWarnContinue / s_dvWarnCancel
+  expect(Object.keys(candidate).length).toBe(194);
   const legacy = { ...candidate };
   delete legacy.defaultLockedComment;
   delete legacy.s_dvDefaultError;
+  delete legacy.s_dvAuthorMessagePrefix;
+  delete legacy.s_dvNoticeDismiss;
+  delete legacy.s_dvWarnContinue;
+  delete legacy.s_dvWarnCancel;
   expect(Object.keys(legacy).length).toBe(188);
   expect(legacy).toEqual(pickRemainingStringLeaves(Oracle.Constants));
   expect(candidate.defaultLockedComment).toBe("Locked cell (sheet is protected)");
   expect(candidate.s_dvDefaultError).toBeTruthy();
+  expect(candidate.s_dvAuthorMessagePrefix).toBe("Sheet owner note: ");
+  expect(candidate.s_dvNoticeDismiss).toBeTruthy();
+  expect(candidate.s_dvWarnContinue).toBeTruthy();
+  expect(candidate.s_dvWarnCancel).toBeTruthy();
 });
 
 test("SCFormat* settings-dropdown data strings match the oracle 3.0.8 baseline byte-for-byte", async () => {
