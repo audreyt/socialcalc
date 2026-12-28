@@ -2103,7 +2103,10 @@ FormulaMut.StoreIoEventFormula = function (
       }
     };
 
-    var triggerTimeCellId = SocialCalc.Formula.PlainCoord(operand[0].value); // strip dollar signs
+    var triggerTimeCellId =
+      typeof operand[0].value === "string"
+        ? SocialCalc.Formula.PlainCoord(operand[0].value) // strip dollar signs
+        : "";
 
     var currentTriggerTimeList: any[] = [];
 
@@ -2663,7 +2666,8 @@ FormulaMut.SeriesFunctions = function (fname, operand, foperand, sheet) {
 
   while (foperand.length > 0) {
     value1 = operand_value_and_type(sheet, foperand);
-    if (value1.type == "array") {
+    var seriesAction = ArrayShapeKernel.variadic_item_action(classifyScalarOpKind(value1.type));
+    if (seriesAction.$ == "VarFlatten") {
       // A row/column vector materialized by BYROW/BYCOL/MAP/etc (or any
       // future array-typed intermediate) is opaque to this loop's
       // otherwise-scalar-only draining unless flattened back onto
@@ -2675,6 +2679,14 @@ FormulaMut.SeriesFunctions = function (fname, operand, foperand, sheet) {
           foperand.push({ type: cell.type, value: cell.value });
         }
       }
+      continue;
+    }
+    if (seriesAction.$ == "VarRejectValue") {
+      if (fname == "CONCAT" || fname == "CONCATENATE") {
+        PushOperand("e#VALUE!", 0);
+        return;
+      }
+      if (resulttypesum.charAt(0) != "e") resulttypesum = "e#VALUE!";
       continue;
     }
     t = value1.type.charAt(0);
@@ -9433,6 +9445,8 @@ FormulaMut.TextFormatToPlainText = function (html: string): string {
   return html.replace(/&nbsp;/g, " ").replace(/<[^>]*>/g, "");
 };
 
+const AS_COERCE_TEXT_FORMAT: ArrayShapeKernelTypes.CoerceTarget = { $: "CoerceTextFormat" };
+
 /**
  * @param {string} fname
  * @param {any[]} operand
@@ -9444,8 +9458,16 @@ FormulaMut.TextFunction = function (fname, operand, foperand, sheet) {
   var scfn = SocialCalc.FormatNumber;
 
   var value = scf.OperandValueAndType(sheet, foperand);
-  if (value.type.charAt(0) == "e") {
+  var valAction = ArrayShapeKernel.coerce_scalar(
+    AS_COERCE_TEXT_FORMAT,
+    classifyScalarOpKind(value.type),
+  );
+  if (valAction.$ == "ActErr") {
     scf.PushOperand(operand, value.type, 0);
+    return;
+  }
+  if (valAction.$ == "ActRejectValue") {
+    scf.PushOperand(operand, "e#VALUE!", 0);
     return;
   }
 
@@ -13014,7 +13036,18 @@ FormulaMut.TextJoinCollect = function (sheet, foperand, delim, ignoreEmpty) {
   var parts: string[] = [];
 
   while (foperand.length) {
-    var item = scf.OperandAsText(sheet, foperand);
+    var raw = scf.OperandValueAndType(sheet, foperand);
+    if (ArrayShapeKernel.variadic_item_action(classifyScalarOpKind(raw.type)).$ == "VarFlatten") {
+      var arr = raw.value as SocialCalc.FormulaArrayValue;
+      for (var ar = arr.rows - 1; ar >= 0; ar--) {
+        for (var ac = arr.cols - 1; ac >= 0; ac--) {
+          var cell = arr.cells[ar]![ac]! as SocialCalc.FormulaValueResult;
+          foperand.push({ type: cell.type, value: cell.value });
+        }
+      }
+      continue;
+    }
+    var item = scf.OperandAsText(sheet, [{ type: raw.type, value: raw.value }]);
     if (item.type.charAt(0) == "e") {
       return { type: item.type, value: 0 };
     }

@@ -856,14 +856,13 @@ test("ConvertOtherFormatToSave tab skips trailing empty line (7625-7627)", async
 test("OperandAsText with error + unknown type clears value (16418-16422)", async () => {
   const SC = await loadSocialCalc();
   const sheet = new SC.Sheet();
-  // Direct invocation of OperandAsText with error + unknown types.
   const opErr = [{ type: "e#DIV/0!", value: "whatever" }];
   const resultErr = SC.Formula.OperandAsText(sheet, opErr);
   expect(resultErr.value).toBe("");
-  // Unknown type (no t/n/b/e prefix) falls through to else.
   const opUnk = [{ type: "z", value: 42 }];
   const resultUnk = SC.Formula.OperandAsText(sheet, opUnk);
-  expect(resultUnk.type).toBe("t");
+  expect(resultUnk.type).toBe("e#VALUE!");
+  expect(resultUnk.value).toBe("");
 });
 
 test("SUMIF / COUNTIF / AVERAGEIF numeric + blank criteria paths (18479-18486)", async () => {

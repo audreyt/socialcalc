@@ -22,11 +22,12 @@ function makeList<T>(items: T[]): SpillPivotKernelTypes.List<T> {
 }
 
 describe("SpillPivotKernel direct contract", () => {
-  test("exposes exactly the 13 public functions", () => {
+  test("exposes exactly the 14 public functions", () => {
     const kernel = loadKernel();
     expect(Object.keys(kernel).sort()).toEqual([
       "agg_contributes",
       "agg_status",
+      "classify_cell_edit",
       "classify_claim",
       "classify_filter_mask",
       "classify_filter_result",

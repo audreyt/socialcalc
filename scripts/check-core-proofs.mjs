@@ -12,7 +12,7 @@ import { cores } from "./core.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const b2r = process.env.B2R || "b2r";
-const plans = { "array-shape": 94, "formula-ref": 41, "spill-pivot": 64, workday: 61 };
+const plans = { "array-shape": 112, "formula-ref": 41, "spill-pivot": 70, workday: 61 };
 const digest = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
 const run = (exe, args) => execFileSync(exe, args, { stdio: "inherit" });

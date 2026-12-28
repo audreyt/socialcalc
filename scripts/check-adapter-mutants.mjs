@@ -239,6 +239,44 @@ const PROBES = {
     s.run(["set ZZ1 formula SEQUENCE(1,5)"]);
     assert.equal(s.sheet.cells.ZZ1.datavalue, "#SPILL!");
   },
+  scalarCoerceAndVariadic(SC) {
+    const s = makeSheet(SC);
+    s.run([
+      "set A1 value n 10",
+      "set A2 value n 20",
+      "set A3 value n 30",
+      "set C1 text t x",
+      "set C2 text t y",
+      "set C3 text t z",
+      'set E1 formula LEN(C1:C3&"ab")',
+      'set E2 formula TEXT(A1:A3*1,"0")',
+      "set E3 formula CONCAT(A1:A3*1)",
+      'set E4 formula TEXTJOIN(",",TRUE,C1:C3&"a")',
+      "set E5 formula CONCAT(LAMBDA(x,x))",
+      "set E6 formula ABS(A1:A3*1)",
+    ]);
+    assert.equal(s.val("E1"), "e#VALUE!");
+    assert.equal(s.val("E2"), "e#VALUE!");
+    assert.equal(s.val("E3"), "102030");
+    assert.equal(s.val("E4"), "xa,ya,za");
+    assert.equal(s.val("E5"), "e#VALUE!");
+    assert.equal(s.val("E6"), "e#VALUE!");
+  },
+  protectedCellEditRefusal(SC) {
+    const s = makeSheet(SC);
+    s.run(["set A1 value n 1", "set B1 unlocked y", "protectsheet"]);
+    assert.equal(SC.IsCellEditable(s.sheet, "A1"), false);
+    assert.equal(SC.IsCellEditable(s.sheet, "B1"), true);
+    const e1 = s.run("set A1 value n 99");
+    assert.match(e1, /locked/);
+    assert.equal(s.val("A1"), 1);
+    const e2 = s.run("erase A1 all");
+    assert.match(e2, /locked/);
+    assert.equal(s.val("A1"), 1);
+    const e3 = s.run("set B1 value n 5");
+    assert.equal(e3, "");
+    assert.equal(s.val("B1"), 5);
+  },
   formulaRefAll(SC) {
     assert.equal(SC.OffsetFormulaCoords("$A1+A$1", 2, 3), "$A4+C$1");
     assert.equal(SC.AdjustFormulaCoords("Sheet2!A1:B2+A1", 1, 1, 0, 0), "SHEET2!A1:B2+B1");
@@ -664,6 +702,70 @@ const MUTANTS = [
     find: "K.stack_is_src(ha.rows, hr)",
     replace: "true",
     probe: "arrayShapeAll",
+  },
+  {
+    id: "array-shape/coerce-scalar-text-bypass",
+    core: "array-shape",
+    kfuncs: ["coerce_scalar"],
+    find: "var action = ArrayShapeKernel.coerce_scalar(\n      AS_COERCE_TEXT,\n      classifyScalarOpKind(operandinfo.type),\n    );",
+    replace: "var action = { $: 'ActKeep' };",
+    probe: "scalarCoerceAndVariadic",
+  },
+  {
+    id: "array-shape/coerce-scalar-num-bypass",
+    core: "array-shape",
+    kfuncs: ["coerce_scalar"],
+    find: "var action = ArrayShapeKernel.coerce_scalar(\n      AS_COERCE_NUM,\n      classifyScalarOpKind(operandinfo.type),\n    );",
+    replace: "var action = { $: 'ActKeep' };",
+    probe: "scalarCoerceAndVariadic",
+  },
+  {
+    id: "array-shape/coerce-scalar-textfmt-bypass",
+    core: "array-shape",
+    kfuncs: ["coerce_scalar"],
+    find: "var valAction = ArrayShapeKernel.coerce_scalar(\n      AS_COERCE_TEXT_FORMAT,\n      classifyScalarOpKind(value.type),\n    );",
+    replace: "var valAction = { $: 'ActKeep' };",
+    probe: "scalarCoerceAndVariadic",
+  },
+  {
+    id: "array-shape/variadic-series-bypass",
+    core: "array-shape",
+    kfuncs: ["variadic_item_action"],
+    find: "var seriesAction = ArrayShapeKernel.variadic_item_action(classifyScalarOpKind(value1.type));",
+    replace: "var seriesAction = { $: 'VarScalar' };",
+    probe: "scalarCoerceAndVariadic",
+  },
+  {
+    id: "array-shape/variadic-textjoin-bypass",
+    core: "array-shape",
+    kfuncs: ["variadic_item_action"],
+    find: "if (ArrayShapeKernel.variadic_item_action(classifyScalarOpKind(raw.type)).$ == 'VarFlatten') {",
+    replace: "if (false) {",
+    probe: "scalarCoerceAndVariadic",
+  },
+  {
+    id: "spill-pivot/classify-cell-edit-iseditable-bypass",
+    core: "spill-pivot",
+    kfuncs: ["classify_cell_edit"],
+    find: "SpillPivotKernel.classify_cell_edit(\n        SocialCalc.IsSheetProtected(sheet),\n        !!(cell && cell.readonly),\n        !!(cell && cell.unlocked),\n        false,\n      ).$ === 'CellEditAllow'",
+    replace: "true",
+    probe: "protectedCellEditRefusal",
+  },
+  {
+    id: "spill-pivot/classify-cell-edit-set-bypass",
+    core: "spill-pivot",
+    kfuncs: ["classify_cell_edit"],
+    find: "SpillPivotKernel.classify_cell_edit(\n                  SocialCalc.IsSheetProtected(sheet),\n                  !!(existingSetCell && existingSetCell.readonly),\n                  !!(existingSetCell && existingSetCell.unlocked),\n                  isLockMeta,\n                ).$ === 'CellEditLocked'",
+    replace: "false",
+    probe: "protectedCellEditRefusal",
+  },
+  {
+    id: "spill-pivot/classify-cell-edit-erase-bypass",
+    core: "spill-pivot",
+    kfuncs: ["classify_cell_edit"],
+    find: "SpillPivotKernel.classify_cell_edit(\n                SocialCalc.IsSheetProtected(sheet),\n                !!(existingEraseCell && existingEraseCell.readonly),\n                !!(existingEraseCell && existingEraseCell.unlocked),\n                false,\n              ).$ === 'CellEditLocked'",
+    replace: "false",
+    probe: "protectedCellEditRefusal",
   },
 ];
 

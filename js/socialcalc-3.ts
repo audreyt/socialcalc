@@ -662,9 +662,14 @@ SC.IsSheetProtected = function (sheet: any) {
 /** @param {any} sheet @param {any} coord */
 SC.IsCellEditable = function (sheet: any, coord: any) {
   var cell = sheet.cells[coord];
-  if (cell && cell.readonly) return false;
-  if (!SocialCalc.IsSheetProtected(sheet)) return true;
-  return !!(cell && cell.unlocked);
+  return (
+    SpillPivotKernel.classify_cell_edit(
+      SocialCalc.IsSheetProtected(sheet),
+      !!(cell && cell.readonly),
+      !!(cell && cell.unlocked),
+      false,
+    ).$ === "CellEditAllow"
+  );
 };
 
 SC.SpillOwnerForCoord = function (sheet: any, coord: any) {
@@ -1676,21 +1681,22 @@ SC.CreateSheetSave = function (
             ownerCr.row >= cr1.row &&
             ownerCr.row <= cr2.row;
         }
+        var keepAnchorSpill = Boolean(forClipboard && !cell.spillowner && cell.spillrows != null);
         cell = Object.assign({}, cell);
-        if (spillAnchorInRange) {
-          cell.datavalue = "";
-          cell.valuetype = "b";
-          cell.datatype = null;
-          cell.formula = "";
-          delete cell.errors;
-          delete cell.displaystring;
-        } else if (cell.spillowner || cell.pivotowner || (cell.pivotrows && cell.datatype == null))
+        if (
+          !spillAnchorInRange &&
+          (cell.spillowner || cell.pivotowner || (cell.pivotrows && cell.datatype == null))
+        )
           cell.datatype = cell.valuetype && cell.valuetype.charAt(0) === "n" ? "v" : "t";
-        delete cell.spillrows;
-        delete cell.spillcols;
-        delete cell.spillowner;
-        delete cell.spillrow;
-        delete cell.spillcol;
+        if (!keepAnchorSpill) {
+          delete cell.spillrows;
+          delete cell.spillcols;
+        }
+        if (!spillAnchorInRange) {
+          delete cell.spillowner;
+          delete cell.spillrow;
+          delete cell.spillcol;
+        }
         delete cell.pivotrows;
         delete cell.pivotcols;
         delete cell.pivotowner;
@@ -2126,6 +2132,18 @@ SC.CanonicalizeSheet = function (sheetobj: any, full: any) {
 
     if (cell.nontextvalueformat) {
       valueformatsUsed[cell.nontextvalueformat] = 1;
+      filled = true;
+    }
+
+    if (
+      cell.readonly ||
+      cell.unlocked ||
+      cell.comment ||
+      cell.validation ||
+      cell.mod ||
+      cell.cssc ||
+      cell.csss
+    ) {
       filled = true;
     }
 
@@ -3238,16 +3256,23 @@ SC.ExecuteSheetCommand = function (sheet: any, cmd: any, saveundo: any) {
         } else {
           sheet.celldisplayneeded = SocialCalc.crToCoord(cr1.col, cr1.row);
         }
+        var isLockMeta = attrib == "readonly" || attrib == "unlocked";
         for (row = cr1.row; row <= cr2.row; row++) {
           for (col = cr1.col; col <= cr2.col; col++) {
             cr = SocialCalc.crToCoord(col, row);
-            cell = sheet.GetAssuredCell(cr);
+            var existingSetCell = sheet.cells[cr];
             if (
-              !SocialCalc.IsCellEditable(sheet, cr) &&
-              attrib != "readonly" &&
-              attrib != "unlocked"
-            )
+              SpillPivotKernel.classify_cell_edit(
+                SocialCalc.IsSheetProtected(sheet),
+                !!(existingSetCell && existingSetCell.readonly),
+                !!(existingSetCell && existingSetCell.unlocked),
+                isLockMeta,
+              ).$ === "CellEditLocked"
+            ) {
+              errortext = "Unable to modify cell " + cr + ", because it is locked.";
               continue;
+            }
+            cell = sheet.GetAssuredCell(cr);
             // Data-validation enforcement: reject mode blocks manual/programmatic
             // "value"/"text"/"constant" commits outright. Warn mode is enforced
             // interactively in EditorSaveEdit (confirm dialog) before the command
@@ -3487,8 +3512,19 @@ SC.ExecuteSheetCommand = function (sheet: any, cmd: any, saveundo: any) {
       for (row = cr1.row; row <= cr2.row; row++) {
         for (col = cr1.col; col <= cr2.col; col++) {
           cr = SocialCalc.crToCoord(col, row);
+          var existingEraseCell = sheet.cells[cr];
+          if (
+            SpillPivotKernel.classify_cell_edit(
+              SocialCalc.IsSheetProtected(sheet),
+              !!(existingEraseCell && existingEraseCell.readonly),
+              !!(existingEraseCell && existingEraseCell.unlocked),
+              false,
+            ).$ === "CellEditLocked"
+          ) {
+            errortext = "Unable to erase cell " + cr + ", because it is locked.";
+            continue;
+          }
           cell = sheet.GetAssuredCell(cr);
-          if (!SocialCalc.IsCellEditable(sheet, cr)) continue;
           if (saveundo) changes.AddUndo("set " + cr + " all", sheet.CellToString(cell));
           if (rest == "all") {
             delete sheet.cells[cr];
@@ -3787,21 +3823,38 @@ SC.ExecuteSheetCommand = function (sheet: any, cmd: any, saveundo: any) {
             }
           }
           if (rest == "all" || rest == "formulas") {
-            cell.datavalue = basecell.datavalue;
-            cell.datatype = basecell.datatype;
-            cell.valuetype = basecell.valuetype;
-            if (cell.datatype == "f") {
-              // offset relative coords, even in sheet references
-              cell.formula = SocialCalc.OffsetFormulaCoords(
-                basecell.formula,
-                col - currentClipCol,
-                row - currentClipRow,
-              );
+            var clipSpillWithAnchor = false;
+            if (basecell.spillowner && clipsheet.cells[basecell.spillowner]) {
+              var clipOwnerCr = SocialCalc.coordToCr(basecell.spillowner);
+              clipSpillWithAnchor =
+                clipOwnerCr.col >= cliprange.cr1.col &&
+                clipOwnerCr.col <= cliprange.cr2.col &&
+                clipOwnerCr.row >= cliprange.cr1.row &&
+                clipOwnerCr.row <= cliprange.cr2.row;
+            }
+            if (clipSpillWithAnchor) {
+              cell.datavalue = "";
+              cell.datatype = null;
+              cell.valuetype = "b";
+              cell.formula = "";
+              cell.errors = undefined;
             } else {
-              cell.formula = basecell.formula;
+              cell.datavalue = basecell.datavalue;
+              cell.datatype = basecell.datatype;
+              cell.valuetype = basecell.valuetype;
+              if (cell.datatype == "f") {
+                // offset relative coords, even in sheet references
+                cell.formula = SocialCalc.OffsetFormulaCoords(
+                  basecell.formula,
+                  col - currentClipCol,
+                  row - currentClipRow,
+                );
+              } else {
+                cell.formula = basecell.formula;
+              }
+              cell.errors = basecell.errors;
             }
             delete cell.parseinfo;
-            cell.errors = basecell.errors;
             if (basecell.comment) {
               // comments are pasted as part of content, though not filled, etc.
               cell.comment = basecell.comment;

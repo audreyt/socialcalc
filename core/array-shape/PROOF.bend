@@ -1240,3 +1240,87 @@ def L.stack_src_inside():
 
 def L.stack_src_outside():
   {==}
+
+def L.coerce_scalar_rejects_array(t):
+  match t:
+    case K.CoerceText{}:
+      {==}
+    case K.CoerceNum{}:
+      {==}
+    case K.CoerceTextFormat{}:
+      {==}
+
+def L.coerce_scalar_rejects_lambda(t):
+  match t:
+    case K.CoerceText{}:
+      {==}
+    case K.CoerceNum{}:
+      {==}
+    case K.CoerceTextFormat{}:
+      {==}
+
+def L.coerce_scalar_rejects_other(t):
+  match t:
+    case K.CoerceText{}:
+      {==}
+    case K.CoerceNum{}:
+      {==}
+    case K.CoerceTextFormat{}:
+      {==}
+
+def L.coerce_scalar_preserves_err(t):
+  match t:
+    case K.CoerceText{}:
+      {==}
+    case K.CoerceNum{}:
+      {==}
+    case K.CoerceTextFormat{}:
+      {==}
+
+def L.coerce_scalar_preserves_blank(t):
+  match t:
+    case K.CoerceText{}:
+      {==}
+    case K.CoerceNum{}:
+      {==}
+    case K.CoerceTextFormat{}:
+      {==}
+
+def L.coerce_text_keeps_text():
+  {==}
+
+def L.coerce_text_formats_num():
+  {==}
+
+def L.coerce_num_keeps_num():
+  {==}
+
+def L.coerce_num_parses_text():
+  {==}
+
+def L.coerce_textfmt_keeps_text():
+  {==}
+
+def L.coerce_textfmt_formats_num():
+  {==}
+
+def L.variadic_flattens_array():
+  {==}
+
+def L.variadic_rejects_lambda():
+  {==}
+
+def L.variadic_rejects_other():
+  {==}
+
+def L.variadic_passes_text():
+  {==}
+
+def L.variadic_passes_num():
+  {==}
+
+def L.variadic_passes_blank():
+  {==}
+
+def L.variadic_passes_err():
+  {==}

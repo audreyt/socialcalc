@@ -164,6 +164,22 @@ const SpillPivotKernel = (function() {
 			}
 		}
 	}
+	function $classify_cell_edit(_sheet_protected_0, _cell_readonly_0, _cell_unlocked_0, _is_lock_meta_attr_0) {
+		if (_sheet_protected_0) {
+			if (_cell_readonly_0) {
+				if (_is_lock_meta_attr_0) return { $: "CellEditAllow" };
+				else return { $: "CellEditLocked" };
+			} else if (!_cell_unlocked_0) {
+				if (_is_lock_meta_attr_0) return { $: "CellEditAllow" };
+				else return { $: "CellEditLocked" };
+			} else if (_is_lock_meta_attr_0) return { $: "CellEditAllow" };
+			else return { $: "CellEditAllow" };
+		} else if (_cell_readonly_0) {
+			if (_is_lock_meta_attr_0) return { $: "CellEditAllow" };
+			else return { $: "CellEditLocked" };
+		} else if (_is_lock_meta_attr_0) return { $: "CellEditAllow" };
+		else return { $: "CellEditAllow" };
+	}
 	function $Bool_and(_a_0, _b_0) {
 		if (_a_0) return _b_0;
 		else return !1;
@@ -223,6 +239,7 @@ const SpillPivotKernel = (function() {
 		}(a0)), 1),
 		scan_mutation_decision: run_lib((a0, a1) => run_loop(function(_flags_0, _block_anchors_0) {
 			return $scan_mutation_decision_go(_flags_0, _block_anchors_0, { $: "MutAllow" });
-		}(a0, a1)), 2)
+		}(a0, a1)), 2),
+		classify_cell_edit: run_lib((a0, a1, a2, a3) => run_loop($classify_cell_edit(a0, a1, a2, a3)), 4)
 	};
 })();

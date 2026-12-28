@@ -7,15 +7,41 @@ formatting, sheet commands, save/load support, and the UI used by
 
 See it in action at [ethercalc.net](https://ethercalc.net/).
 
-Version **3.3.3** retains the 3.3.2 pivot header fix for saves, CSV and
-range copies. It changes how we test and publish the package, not the
-spreadsheet API. The release process verifies the same tarball before and
-after manual approval.
-Independent checks cover the four Bend 2 kernels (153 universally quantified
-laws, 36 finite-domain enumerations, and 71 concrete worked examples) and the
-generated formula-reference JavaScript, and CI enforces an adapter-mutant gate
-across all four host adapters (`vp run check:adapter-mutants`). Consumers do
-not need the proof tools.
+Version **3.4.0** adds element-wise range operators (`+`, `-`, `*`, `/`, `^`,
+`&`, `<`, `<=`, `=`, `>=`, `>`, `<>`, and unary `+`/`-`/`%`) with scalar and
+`R×1`/`1×C` broadcasting, bare range spills (`=A1:A3`), spill-range references
+(`A1#`), negative `TAKE`/`DROP`, array support in `INDEX`/`ROWS`/`COLUMNS`,
+in-page data-validation notices (zero `alert()`/`confirm()`), locked-cell
+refusals on `set`/`erase`, and bounded per-formula regex and `LAMBDA` step
+budgets. Independent checks cover the four Bend 2 kernels (284 proved laws
+across `array-shape`, `formula-ref`, `spill-pivot`, and `workday`), and CI
+enforces an adapter-mutant gate across all four host adapters
+(`vp run check:adapter-mutants`, 52/52 mutants killed). Consumers do not need
+the proof tools.
+
+### Upgrade notes for 3.4.0 (hosts on `^3.3.3`)
+
+- **Range-operator formulas (273 changed values in the 1,377-formula corpus):**
+  In `3.1.0`–`3.3.3`, binary operators over ranges (for example
+  `=SUM(A1:A3*B1:B3)`, `=SUM(A1:A3+2)`, `=MAX(A1:A3*B1:B3)`,
+  `=AVERAGE(A1:A3-B1:B3)`, or `=SUM(A1:A3+B1:B2)`) evaluated only one element
+  and left the remaining range cells on the formula stack, which enclosing
+  aggregates silently summed to wrong numbers (e.g. `65` instead of `140` for
+  `SUM(A1:A3*B1:B3)`). In `3.4.0` those expressions perform true element-wise
+  array arithmetic (211 formulas move from the stack-leak artifact to the true
+  element-wise value; 60 shape-mismatched range operations and 2 array-mask
+  calls to scalar `AND`/`OR` now return `#VALUE!` instead of a silent wrong
+  number). Scalar text functions (`LEN`, `LOWER`, `TRIM`, `REPT`, `TEXT`,
+  `SPLIT`, `TEXTSPLIT`, `HYPERLINK`, `IMAGE`, `BUTTON`, etc.) given an array
+  operand now return `#VALUE!` instead of stringifying `[object Object]` (or
+  its length `15`), while variadic joiners (`CONCAT`, `CONCATENATE`,
+  `TEXTJOIN`, `JOIN`) flatten arrays in row-major order.
+- **Per-formula vs. sheet-wide work budgets:** Standalone SocialCalc enforces
+  bounded per-formula regex and shared `LAMBDA` step limits (`#VALUE!` /
+  `#NUM!`), but does **not** impose a sheet-wide recalculation time budget —
+  hundreds of heavy formulas in a single sheet can still run for tens of
+  seconds in standalone mode. Multi-tenant hosts such as EtherCalc layer a
+  sheet-wide recalculation budget around the engine.
 
 ## Install and requirements
 

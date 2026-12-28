@@ -641,3 +641,64 @@ law stack_src_inside:
 
 law stack_src_outside:
   {K.stack_is_src(2n, 2n) == False{} : Bool}
+
+# ---- Scalar coercion & variadic flattening (both directions) ----
+
+law coerce_scalar_rejects_array:
+  for +t: K.CoerceTarget
+  {K.coerce_scalar(t, K.SOpArray{}) == K.ActRejectValue{} : K.CoerceAction}
+
+law coerce_scalar_rejects_lambda:
+  for +t: K.CoerceTarget
+  {K.coerce_scalar(t, K.SOpLambda{}) == K.ActRejectValue{} : K.CoerceAction}
+
+law coerce_scalar_rejects_other:
+  for +t: K.CoerceTarget
+  {K.coerce_scalar(t, K.SOpOther{}) == K.ActRejectValue{} : K.CoerceAction}
+
+law coerce_scalar_preserves_err:
+  for +t: K.CoerceTarget
+  {K.coerce_scalar(t, K.SOpErr{}) == K.ActErr{} : K.CoerceAction}
+
+law coerce_scalar_preserves_blank:
+  for +t: K.CoerceTarget
+  {K.coerce_scalar(t, K.SOpBlank{}) == K.ActBlank{} : K.CoerceAction}
+
+law coerce_text_keeps_text:
+  {K.coerce_scalar(K.CoerceText{}, K.SOpText{}) == K.ActKeep{} : K.CoerceAction}
+
+law coerce_text_formats_num:
+  {K.coerce_scalar(K.CoerceText{}, K.SOpNum{}) == K.ActFormatOrParse{} : K.CoerceAction}
+
+law coerce_num_keeps_num:
+  {K.coerce_scalar(K.CoerceNum{}, K.SOpNum{}) == K.ActKeep{} : K.CoerceAction}
+
+law coerce_num_parses_text:
+  {K.coerce_scalar(K.CoerceNum{}, K.SOpText{}) == K.ActFormatOrParse{} : K.CoerceAction}
+
+law coerce_textfmt_keeps_text:
+  {K.coerce_scalar(K.CoerceTextFormat{}, K.SOpText{}) == K.ActKeep{} : K.CoerceAction}
+
+law coerce_textfmt_formats_num:
+  {K.coerce_scalar(K.CoerceTextFormat{}, K.SOpNum{}) == K.ActFormatOrParse{} : K.CoerceAction}
+
+law variadic_flattens_array:
+  {K.variadic_item_action(K.SOpArray{}) == K.VarFlatten{} : K.VariadicAction}
+
+law variadic_rejects_lambda:
+  {K.variadic_item_action(K.SOpLambda{}) == K.VarRejectValue{} : K.VariadicAction}
+
+law variadic_rejects_other:
+  {K.variadic_item_action(K.SOpOther{}) == K.VarRejectValue{} : K.VariadicAction}
+
+law variadic_passes_text:
+  {K.variadic_item_action(K.SOpText{}) == K.VarScalar{} : K.VariadicAction}
+
+law variadic_passes_num:
+  {K.variadic_item_action(K.SOpNum{}) == K.VarScalar{} : K.VariadicAction}
+
+law variadic_passes_blank:
+  {K.variadic_item_action(K.SOpBlank{}) == K.VarScalar{} : K.VariadicAction}
+
+law variadic_passes_err:
+  {K.variadic_item_action(K.SOpErr{}) == K.VarScalar{} : K.VariadicAction}

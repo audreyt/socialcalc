@@ -37,6 +37,17 @@ def spec_any_blocked(cs: List<&2, K.ClaimInput>) -> Bool:
     case Con{c, rest}:
       Bool.or(spec_claim_is_blocked(c), spec_any_blocked(rest))
 
+def spec_cell_edit(
+  +sp: Bool, +ro: Bool, +ul: Bool, +meta: Bool
+) -> K.CellEditDecision:
+  Bool.pick(
+    K.CellEditDecision, meta, K.CellEditAllow{},
+    Bool.pick(
+      K.CellEditDecision, ro, K.CellEditLocked{},
+      Bool.pick(
+        K.CellEditDecision, Bool.and(sp, Bool.not(ul)), K.CellEditLocked{},
+        K.CellEditAllow{})))
+
 def spec_flip_tie(t: K.TieBreak) -> K.TieBreak:
   match t:
     case K.TieUseCmp{}:
@@ -450,3 +461,33 @@ law mutation_scan_first_blocker_wins:
   for hclean: {spec_mut_scan(before, block) == K.MutAllow{} : K.MutationDecision}
   {K.scan_mutation_decision(List.append(&2, K.MutationFlag, before, f <> after), block)
     == K.scan_mutation_decision(f <> after, block) : K.MutationDecision}
+
+# ---- 11. Protected-sheet / readonly cell-edit decision (both directions) ----
+
+law cell_edit_matches_spec:
+  for +sp: Bool
+  for +ro: Bool
+  for +ul: Bool
+  for +meta: Bool
+  {K.classify_cell_edit(sp, ro, ul, meta) == spec_cell_edit(sp, ro, ul, meta) : K.CellEditDecision}
+
+law cell_edit_meta_always_allowed:
+  for +sp: Bool
+  for +ro: Bool
+  for +ul: Bool
+  {K.classify_cell_edit(sp, ro, ul, True{}) == K.CellEditAllow{} : K.CellEditDecision}
+
+law cell_edit_readonly_blocks:
+  for +sp: Bool
+  for +ul: Bool
+  {K.classify_cell_edit(sp, True{}, ul, False{}) == K.CellEditLocked{} : K.CellEditDecision}
+
+law cell_edit_protected_locked_blocks:
+  {K.classify_cell_edit(True{}, False{}, False{}, False{}) == K.CellEditLocked{} : K.CellEditDecision}
+
+law cell_edit_protected_unlocked_allows:
+  {K.classify_cell_edit(True{}, False{}, True{}, False{}) == K.CellEditAllow{} : K.CellEditDecision}
+
+law cell_edit_unprotected_writable_allows:
+  for +ul: Bool
+  {K.classify_cell_edit(False{}, False{}, ul, False{}) == K.CellEditAllow{} : K.CellEditDecision}

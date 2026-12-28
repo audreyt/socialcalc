@@ -734,3 +734,61 @@ def L.mutation_scan_first_blocker_wins(before, f, after, block, hclean):
       L.mutation_scan_matches_spec(List.append(&2, K.MutationFlag, before, f <> after), block),
       spec_mut_scan_first(before, f <> after, block, hclean)),
     Equal.sym(K.MutationDecision, K.scan_mutation_decision(f <> after, block), L.spec_mut_scan(f <> after, block), L.mutation_scan_matches_spec(f <> after, block)))
+
+def L.cell_edit_matches_spec(sp, ro, ul, meta):
+  match sp ro ul meta:
+    case _ _ _ True{}:
+      {==}
+    case _ True{} _ False{}:
+      {==}
+    case True{} False{} False{} False{}:
+      {==}
+    case True{} False{} True{} False{}:
+      {==}
+    case False{} False{} False{} False{}:
+      {==}
+    case False{} False{} True{} False{}:
+      {==}
+
+def L.cell_edit_meta_always_allowed(sp, ro, ul):
+  match sp ro ul:
+    case False{} False{} False{}:
+      {==}
+    case False{} False{} True{}:
+      {==}
+    case False{} True{} False{}:
+      {==}
+    case False{} True{} True{}:
+      {==}
+    case True{} False{} False{}:
+      {==}
+    case True{} False{} True{}:
+      {==}
+    case True{} True{} False{}:
+      {==}
+    case True{} True{} True{}:
+      {==}
+
+def L.cell_edit_readonly_blocks(sp, ul):
+  match sp ul:
+    case False{} False{}:
+      {==}
+    case False{} True{}:
+      {==}
+    case True{} False{}:
+      {==}
+    case True{} True{}:
+      {==}
+
+def L.cell_edit_protected_locked_blocks():
+  {==}
+
+def L.cell_edit_protected_unlocked_allows():
+  {==}
+
+def L.cell_edit_unprotected_writable_allows(ul):
+  match ul:
+    case True{}:
+      {==}
+    case False{}:
+      {==}

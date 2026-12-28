@@ -56,33 +56,53 @@ FormulaOperandMut.TopOfStackValueAndType = function (
   return result;
 };
 
+const AS_COERCE_TEXT: ArrayShapeKernelTypes.CoerceTarget = { $: "CoerceText" };
+const AS_COERCE_NUM: ArrayShapeKernelTypes.CoerceTarget = { $: "CoerceNum" };
+const AS_SOP_TEXT: ArrayShapeKernelTypes.ScalarOpKind = { $: "SOpText" };
+const AS_SOP_NUM: ArrayShapeKernelTypes.ScalarOpKind = { $: "SOpNum" };
+const AS_SOP_BLANK: ArrayShapeKernelTypes.ScalarOpKind = { $: "SOpBlank" };
+const AS_SOP_ERR: ArrayShapeKernelTypes.ScalarOpKind = { $: "SOpErr" };
+const AS_SOP_ARRAY: ArrayShapeKernelTypes.ScalarOpKind = { $: "SOpArray" };
+const AS_SOP_LAMBDA: ArrayShapeKernelTypes.ScalarOpKind = { $: "SOpLambda" };
+const AS_SOP_OTHER: ArrayShapeKernelTypes.ScalarOpKind = { $: "SOpOther" };
+
+function classifyScalarOpKind(type: string): ArrayShapeKernelTypes.ScalarOpKind {
+  if (type == "array") return AS_SOP_ARRAY;
+  if (type == "lambda") return AS_SOP_LAMBDA;
+  var lead = type.charAt(0);
+  if (lead == "t") return AS_SOP_TEXT;
+  if (lead == "n") return AS_SOP_NUM;
+  if (lead == "b") return AS_SOP_BLANK;
+  if (lead == "e") return AS_SOP_ERR;
+  return AS_SOP_OTHER;
+}
+
 //@ verify
 // LemmaScript: coerce top operand to number (pure w.r.t. formula stack).
 FormulaOperandMut.OperandAsNumber = function (
   sheet: SocialCalc.Sheet,
   operand: SocialCalc.FormulaOperand[],
 ): SocialCalc.FormulaValueResult {
-  var t, valueinfo;
+  var valueinfo;
   var operandinfo = SocialCalc.Formula.OperandValueAndType(sheet, operand);
+  var action = ArrayShapeKernel.coerce_scalar(
+    AS_COERCE_NUM,
+    classifyScalarOpKind(operandinfo.type),
+  );
 
-  t = operandinfo.type.charAt(0);
-
-  if (operandinfo.type == "lambda") {
-    // A LAMBDA closure has no numeric coercion (Excel: #CALC!/#VALUE!
-    // depending on context) -- fail closed instead of stringifying/NaN-ing
-    // the closure object through DetermineValueType below.
+  if (action.$ == "ActRejectValue") {
     operandinfo.value = 0;
     operandinfo.type = "e#VALUE!";
     return operandinfo;
   }
 
-  if (t == "n") {
+  if (action.$ == "ActKeep") {
     operandinfo.value = (operandinfo.value as number) - 0;
-  } else if (t == "b") {
+  } else if (action.$ == "ActBlank") {
     // blank cell
     operandinfo.type = "n";
     operandinfo.value = 0;
-  } else if (t == "e") {
+  } else if (action.$ == "ActErr") {
     // error
     operandinfo.value = 0;
   } else {
@@ -109,36 +129,32 @@ FormulaOperandMut.OperandAsText = function (
   sheet: SocialCalc.Sheet,
   operand: SocialCalc.FormulaOperand[],
 ): SocialCalc.FormulaValueResult {
-  var t;
   var operandinfo = SocialCalc.Formula.OperandValueAndType(sheet, operand);
+  var action = ArrayShapeKernel.coerce_scalar(
+    AS_COERCE_TEXT,
+    classifyScalarOpKind(operandinfo.type),
+  );
 
-  t = operandinfo.type.charAt(0);
-
-  if (operandinfo.type == "lambda") {
-    // A LAMBDA closure has no text coercion -- fail closed rather than
-    // stringifying the closure object (`[object Object]`).
+  if (action.$ == "ActRejectValue") {
     operandinfo.value = "";
     operandinfo.type = "e#VALUE!";
     return operandinfo;
   }
 
-  if (t == "t") {
+  if (action.$ == "ActKeep") {
     // any flavor of text returns as is
-  } else if (t == "n") {
+  } else if (action.$ == "ActFormatOrParse") {
     operandinfo.value = SocialCalc.format_number_for_display
       ? SocialCalc.format_number_for_display(operandinfo.value, operandinfo.type, "")
       : (operandinfo.value = operandinfo.value + "");
     operandinfo.type = "t";
-  } else if (t == "b") {
+  } else if (action.$ == "ActBlank") {
     // blank
     operandinfo.value = "";
     operandinfo.type = "t";
-  } else if (t == "e") {
-    // error
-    operandinfo.value = "";
   } else {
-    operandinfo.value = operandinfo.value + "";
-    operandinfo.type = "t";
+    // error (ActErr)
+    operandinfo.value = "";
   }
 
   return operandinfo;

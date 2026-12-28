@@ -51,6 +51,8 @@ const CORE_EXPORTS = {
     "expand_is_src",
     "plan_stack",
     "stack_is_src",
+    "coerce_scalar",
+    "variadic_item_action",
   ],
   "spill-pivot": [
     "plan_rect_status",
@@ -66,6 +68,7 @@ const CORE_EXPORTS = {
     "agg_status",
     "has_claim_collision",
     "scan_mutation_decision",
+    "classify_cell_edit",
   ],
 };
 

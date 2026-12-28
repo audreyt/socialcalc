@@ -38,6 +38,32 @@ type DimOut is Data:
   DimValue{}
   DimNum{}
 
+type ScalarOpKind is Data:
+  SOpText{}
+  SOpNum{}
+  SOpBlank{}
+  SOpErr{}
+  SOpArray{}
+  SOpLambda{}
+  SOpOther{}
+
+type CoerceTarget is Data:
+  CoerceText{}
+  CoerceNum{}
+  CoerceTextFormat{}
+
+type CoerceAction is Data:
+  ActKeep{}
+  ActFormatOrParse{}
+  ActBlank{}
+  ActErr{}
+  ActRejectValue{}
+
+type VariadicAction is Data:
+  VarFlatten{}
+  VarRejectValue{}
+  VarScalar{}
+
 def min_nat.if(le: Bool, a: Nat, b: Nat) -> Nat:
   match le:
     case True{}:
@@ -331,3 +357,47 @@ def plan_stack(is_h: Bool, shapes: List<&2, Dims>, max_col: Nat, max_row: Nat, m
 
 def stack_is_src(extent: Nat, pos: Nat) -> Bool:
   Nat.is_lt(pos, extent)
+
+# ---- Scalar coercion & variadic flattening ----
+
+def coerce_scalar(+target: CoerceTarget, +kind: ScalarOpKind) -> CoerceAction:
+  match target kind:
+    case _ SOpArray{}:
+      ActRejectValue{}
+    case _ SOpLambda{}:
+      ActRejectValue{}
+    case _ SOpOther{}:
+      ActRejectValue{}
+    case _ SOpErr{}:
+      ActErr{}
+    case _ SOpBlank{}:
+      ActBlank{}
+    case CoerceText{} SOpText{}:
+      ActKeep{}
+    case CoerceText{} SOpNum{}:
+      ActFormatOrParse{}
+    case CoerceNum{} SOpNum{}:
+      ActKeep{}
+    case CoerceNum{} SOpText{}:
+      ActFormatOrParse{}
+    case CoerceTextFormat{} SOpText{}:
+      ActKeep{}
+    case CoerceTextFormat{} SOpNum{}:
+      ActFormatOrParse{}
+
+def variadic_item_action(+kind: ScalarOpKind) -> VariadicAction:
+  match kind:
+    case SOpArray{}:
+      VarFlatten{}
+    case SOpLambda{}:
+      VarRejectValue{}
+    case SOpOther{}:
+      VarRejectValue{}
+    case SOpText{}:
+      VarScalar{}
+    case SOpNum{}:
+      VarScalar{}
+    case SOpBlank{}:
+      VarScalar{}
+    case SOpErr{}:
+      VarScalar{}

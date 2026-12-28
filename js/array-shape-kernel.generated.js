@@ -217,6 +217,40 @@ const ArrayShapeKernel = (function() {
 			return $plan_stack_go(_is_h_0, _shapes_0.tail, _r_0, _c_0, _max_col_0, _max_row_0, _max_cells_0);
 		}
 	}
+	function $coerce_scalar(_target_0, _kind_0) {
+		if (_target_0.$ === "CoerceText") {
+			if (_kind_0.$ === "SOpArray") return { $: "ActRejectValue" };
+			else if (_kind_0.$ === "SOpLambda") return { $: "ActRejectValue" };
+			else if (_kind_0.$ === "SOpOther") return { $: "ActRejectValue" };
+			else if (_kind_0.$ === "SOpErr") return { $: "ActErr" };
+			else if (_kind_0.$ === "SOpBlank") return { $: "ActBlank" };
+			else if (_kind_0.$ === "SOpText") return { $: "ActKeep" };
+			else return { $: "ActFormatOrParse" };
+		} else if (_target_0.$ === "CoerceNum") {
+			if (_kind_0.$ === "SOpArray") return { $: "ActRejectValue" };
+			else if (_kind_0.$ === "SOpLambda") return { $: "ActRejectValue" };
+			else if (_kind_0.$ === "SOpOther") return { $: "ActRejectValue" };
+			else if (_kind_0.$ === "SOpErr") return { $: "ActErr" };
+			else if (_kind_0.$ === "SOpBlank") return { $: "ActBlank" };
+			else if (_kind_0.$ === "SOpNum") return { $: "ActKeep" };
+			else return { $: "ActFormatOrParse" };
+		} else if (_kind_0.$ === "SOpArray") return { $: "ActRejectValue" };
+		else if (_kind_0.$ === "SOpLambda") return { $: "ActRejectValue" };
+		else if (_kind_0.$ === "SOpOther") return { $: "ActRejectValue" };
+		else if (_kind_0.$ === "SOpErr") return { $: "ActErr" };
+		else if (_kind_0.$ === "SOpBlank") return { $: "ActBlank" };
+		else if (_kind_0.$ === "SOpText") return { $: "ActKeep" };
+		else return { $: "ActFormatOrParse" };
+	}
+	function $variadic_item_action(_kind_0) {
+		if (_kind_0.$ === "SOpArray") return { $: "VarFlatten" };
+		else if (_kind_0.$ === "SOpLambda") return { $: "VarRejectValue" };
+		else if (_kind_0.$ === "SOpOther") return { $: "VarRejectValue" };
+		else if (_kind_0.$ === "SOpText") return { $: "VarScalar" };
+		else if (_kind_0.$ === "SOpNum") return { $: "VarScalar" };
+		else if (_kind_0.$ === "SOpBlank") return { $: "VarScalar" };
+		else return { $: "VarScalar" };
+	}
 	function $Bool_and(_a_0, _b_0) {
 		if (_a_0) return _b_0;
 		else return !1;
@@ -404,6 +438,8 @@ const ArrayShapeKernel = (function() {
 		plan_stack: run_lib((a0, a1, a2, a3, a4) => run_loop($plan_stack(a0, a1, nat_in(a2), nat_in(a3), nat_in(a4))), 5),
 		stack_is_src: run_lib((a0, a1) => run_loop(function(_extent_0, _pos_0) {
 			return _pos_0 < _extent_0;
-		}(nat_in(a0), nat_in(a1))), 2)
+		}(nat_in(a0), nat_in(a1))), 2),
+		coerce_scalar: run_lib((a0, a1) => run_loop($coerce_scalar(a0, a1)), 2),
+		variadic_item_action: run_lib((a0) => run_loop($variadic_item_action(a0)), 1)
 	};
 })();

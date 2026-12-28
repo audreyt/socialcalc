@@ -80,6 +80,10 @@ type MutationDecision is Data:
   MutSpillErr{}
   MutPivotErr{}
 
+type CellEditDecision is Data:
+  CellEditAllow{}
+  CellEditLocked{}
+
 # ---- 1. Spill / pivot rectangle planning ----
 
 def rect_valid_shape(+rows: Nat, +cols: Nat) -> Bool:
@@ -358,3 +362,20 @@ def scan_mutation_decision(
   flags: List<&2, MutationFlag>, +block_anchors: Bool
 ) -> MutationDecision:
   scan_mutation_decision.go(flags, block_anchors, MutAllow{})
+
+# ---- 11. Protected-sheet / readonly cell-edit decision ----
+
+def classify_cell_edit(
+  +sheet_protected: Bool, +cell_readonly: Bool, +cell_unlocked: Bool, +is_lock_meta_attr: Bool
+) -> CellEditDecision:
+  match sheet_protected cell_readonly cell_unlocked is_lock_meta_attr:
+    case _ _ _ True{}:
+      CellEditAllow{}
+    case _ True{} _ False{}:
+      CellEditLocked{}
+    case True{} False{} False{} False{}:
+      CellEditLocked{}
+    case True{} False{} True{} False{}:
+      CellEditAllow{}
+    case False{} False{} _ False{}:
+      CellEditAllow{}

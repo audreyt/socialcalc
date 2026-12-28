@@ -26,6 +26,26 @@ declare namespace ArrayShapeKernelTypes {
     | { $: "DimOk"; rows: number; cols: number }
     | { $: "DimValue" }
     | { $: "DimNum" };
+
+  export type ScalarOpKind =
+    | { $: "SOpText" }
+    | { $: "SOpNum" }
+    | { $: "SOpBlank" }
+    | { $: "SOpErr" }
+    | { $: "SOpArray" }
+    | { $: "SOpLambda" }
+    | { $: "SOpOther" };
+
+  export type CoerceTarget = { $: "CoerceText" } | { $: "CoerceNum" } | { $: "CoerceTextFormat" };
+
+  export type CoerceAction =
+    | { $: "ActKeep" }
+    | { $: "ActFormatOrParse" }
+    | { $: "ActBlank" }
+    | { $: "ActErr" }
+    | { $: "ActRejectValue" };
+
+  export type VariadicAction = { $: "VarFlatten" } | { $: "VarRejectValue" } | { $: "VarScalar" };
 }
 
 interface ArrayShapeKernelApi {
@@ -85,6 +105,13 @@ interface ArrayShapeKernelApi {
     max_cells: number,
   ) => ArrayShapeKernelTypes.DimOut;
   readonly stack_is_src: (extent: number, pos: number) => boolean;
+  readonly coerce_scalar: (
+    target: ArrayShapeKernelTypes.CoerceTarget,
+    kind: ArrayShapeKernelTypes.ScalarOpKind,
+  ) => ArrayShapeKernelTypes.CoerceAction;
+  readonly variadic_item_action: (
+    kind: ArrayShapeKernelTypes.ScalarOpKind,
+  ) => ArrayShapeKernelTypes.VariadicAction;
 }
 
 declare const ArrayShapeKernel: ArrayShapeKernelApi;

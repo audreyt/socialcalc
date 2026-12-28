@@ -70,7 +70,7 @@ test("set child rejects unchanged, readonly anchor survives, and anchor set clea
   expect(execute(SC, sheet, "set C2 value n 9")).toBe(ERROR);
   expect(sheet.cells.C2?.spillowner).toBe("C1");
   execute(SC, sheet, "set C1 readonly yes");
-  expect(execute(SC, sheet, "set C1 value n 7")).toBeFalsy();
+  expect(execute(SC, sheet, "set C1 value n 7")).toMatch(/locked/);
   expect(sheet.cells.C1?.spillrows).toBeDefined();
   execute(SC, sheet, "set C1 readonly no");
   expect(execute(SC, sheet, "set C1 value n 7")).toBeFalsy();

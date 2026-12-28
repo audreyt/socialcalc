@@ -306,10 +306,10 @@ test("fresh id65: numeric OperandAsText fallback stringifies when formatter is a
   }
 });
 
-test("fresh id81: unknown OperandAsText type still stringifies the operand", async () => {
+test("fresh id81: unknown OperandAsText type fails closed with #VALUE!", async () => {
   const { SC, sheet } = await fresh();
   const r = SC.Formula.OperandAsText(sheet, [{ type: "x", value: 12.5 }]);
-  expect(r).toEqual({ type: "t", value: "12.5" });
+  expect(r).toEqual({ type: "e#VALUE!", value: "" });
 });
 
 test("missing coord resolves to blank type rather than an empty type", async () => {

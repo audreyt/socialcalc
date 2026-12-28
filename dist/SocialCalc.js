@@ -1277,6 +1277,27 @@
         }
       }
     }
+    function $classify_cell_edit(
+      _sheet_protected_0,
+      _cell_readonly_0,
+      _cell_unlocked_0,
+      _is_lock_meta_attr_0,
+    ) {
+      if (_sheet_protected_0) {
+        if (_cell_readonly_0) {
+          if (_is_lock_meta_attr_0) return { $: 'CellEditAllow' };
+          else return { $: 'CellEditLocked' };
+        } else if (!_cell_unlocked_0) {
+          if (_is_lock_meta_attr_0) return { $: 'CellEditAllow' };
+          else return { $: 'CellEditLocked' };
+        } else if (_is_lock_meta_attr_0) return { $: 'CellEditAllow' };
+        else return { $: 'CellEditAllow' };
+      } else if (_cell_readonly_0) {
+        if (_is_lock_meta_attr_0) return { $: 'CellEditAllow' };
+        else return { $: 'CellEditLocked' };
+      } else if (_is_lock_meta_attr_0) return { $: 'CellEditAllow' };
+      else return { $: 'CellEditAllow' };
+    }
     function $Bool_and(_a_0, _b_0) {
       if (_a_0) return _b_0;
       else return !1;
@@ -1407,6 +1428,10 @@
             })(a0, a1),
           ),
         2,
+      ),
+      classify_cell_edit: run_lib(
+        (a0, a1, a2, a3) => run_loop($classify_cell_edit(a0, a1, a2, a3)),
+        4,
       ),
     };
   })();
@@ -1889,9 +1914,14 @@ More comments yet to come...
   };
   SC.IsCellEditable = function (sheet, coord) {
     var cell = sheet.cells[coord];
-    if (cell && cell.readonly) return false;
-    if (!SocialCalc.IsSheetProtected(sheet)) return true;
-    return !!(cell && cell.unlocked);
+    return (
+      SpillPivotKernel.classify_cell_edit(
+        SocialCalc.IsSheetProtected(sheet),
+        !!(cell && cell.readonly),
+        !!(cell && cell.unlocked),
+        false,
+      ).$ === 'CellEditAllow'
+    );
   };
   SC.SpillOwnerForCoord = function (sheet, coord) {
     var cell = sheet.cells[coord];
@@ -2690,25 +2720,22 @@ More comments yet to come...
               ownerCr.row >= cr1.row &&
               ownerCr.row <= cr2.row;
           }
+          var keepAnchorSpill = Boolean(forClipboard && !cell.spillowner && cell.spillrows != null);
           cell = Object.assign({}, cell);
-          if (spillAnchorInRange) {
-            cell.datavalue = '';
-            cell.valuetype = 'b';
-            cell.datatype = null;
-            cell.formula = '';
-            delete cell.errors;
-            delete cell.displaystring;
-          } else if (
-            cell.spillowner ||
-            cell.pivotowner ||
-            (cell.pivotrows && cell.datatype == null)
+          if (
+            !spillAnchorInRange &&
+            (cell.spillowner || cell.pivotowner || (cell.pivotrows && cell.datatype == null))
           )
             cell.datatype = cell.valuetype && cell.valuetype.charAt(0) === 'n' ? 'v' : 't';
-          delete cell.spillrows;
-          delete cell.spillcols;
-          delete cell.spillowner;
-          delete cell.spillrow;
-          delete cell.spillcol;
+          if (!keepAnchorSpill) {
+            delete cell.spillrows;
+            delete cell.spillcols;
+          }
+          if (!spillAnchorInRange) {
+            delete cell.spillowner;
+            delete cell.spillrow;
+            delete cell.spillcol;
+          }
           delete cell.pivotrows;
           delete cell.pivotcols;
           delete cell.pivotowner;
@@ -3068,6 +3095,17 @@ More comments yet to come...
       }
       if (cell.nontextvalueformat) {
         valueformatsUsed[cell.nontextvalueformat] = 1;
+        filled = true;
+      }
+      if (
+        cell.readonly ||
+        cell.unlocked ||
+        cell.comment ||
+        cell.validation ||
+        cell.mod ||
+        cell.cssc ||
+        cell.csss
+      ) {
         filled = true;
       }
       if (filled) {
@@ -3863,16 +3901,23 @@ More comments yet to come...
           } else {
             sheet.celldisplayneeded = SocialCalc.crToCoord(cr1.col, cr1.row);
           }
+          var isLockMeta = attrib == 'readonly' || attrib == 'unlocked';
           for (row = cr1.row; row <= cr2.row; row++) {
             for (col = cr1.col; col <= cr2.col; col++) {
               cr = SocialCalc.crToCoord(col, row);
-              cell = sheet.GetAssuredCell(cr);
+              var existingSetCell = sheet.cells[cr];
               if (
-                !SocialCalc.IsCellEditable(sheet, cr) &&
-                attrib != 'readonly' &&
-                attrib != 'unlocked'
-              )
+                SpillPivotKernel.classify_cell_edit(
+                  SocialCalc.IsSheetProtected(sheet),
+                  !!(existingSetCell && existingSetCell.readonly),
+                  !!(existingSetCell && existingSetCell.unlocked),
+                  isLockMeta,
+                ).$ === 'CellEditLocked'
+              ) {
+                errortext = 'Unable to modify cell ' + cr + ', because it is locked.';
                 continue;
+              }
+              cell = sheet.GetAssuredCell(cr);
               if (attrib == 'value' || attrib == 'text' || attrib == 'constant') {
                 var dvRule = SocialCalc.DataValidation.DecodeRule(cell.validation);
                 if (dvRule) {
@@ -4099,8 +4144,19 @@ More comments yet to come...
         for (row = cr1.row; row <= cr2.row; row++) {
           for (col = cr1.col; col <= cr2.col; col++) {
             cr = SocialCalc.crToCoord(col, row);
+            var existingEraseCell = sheet.cells[cr];
+            if (
+              SpillPivotKernel.classify_cell_edit(
+                SocialCalc.IsSheetProtected(sheet),
+                !!(existingEraseCell && existingEraseCell.readonly),
+                !!(existingEraseCell && existingEraseCell.unlocked),
+                false,
+              ).$ === 'CellEditLocked'
+            ) {
+              errortext = 'Unable to erase cell ' + cr + ', because it is locked.';
+              continue;
+            }
             cell = sheet.GetAssuredCell(cr);
-            if (!SocialCalc.IsCellEditable(sheet, cr)) continue;
             if (saveundo) changes.AddUndo('set ' + cr + ' all', sheet.CellToString(cell));
             if (rest == 'all') {
               delete sheet.cells[cr];
@@ -4394,20 +4450,37 @@ More comments yet to come...
               }
             }
             if (rest == 'all' || rest == 'formulas') {
-              cell.datavalue = basecell.datavalue;
-              cell.datatype = basecell.datatype;
-              cell.valuetype = basecell.valuetype;
-              if (cell.datatype == 'f') {
-                cell.formula = SocialCalc.OffsetFormulaCoords(
-                  basecell.formula,
-                  col - currentClipCol,
-                  row - currentClipRow,
-                );
+              var clipSpillWithAnchor = false;
+              if (basecell.spillowner && clipsheet.cells[basecell.spillowner]) {
+                var clipOwnerCr = SocialCalc.coordToCr(basecell.spillowner);
+                clipSpillWithAnchor =
+                  clipOwnerCr.col >= cliprange.cr1.col &&
+                  clipOwnerCr.col <= cliprange.cr2.col &&
+                  clipOwnerCr.row >= cliprange.cr1.row &&
+                  clipOwnerCr.row <= cliprange.cr2.row;
+              }
+              if (clipSpillWithAnchor) {
+                cell.datavalue = '';
+                cell.datatype = null;
+                cell.valuetype = 'b';
+                cell.formula = '';
+                cell.errors = undefined;
               } else {
-                cell.formula = basecell.formula;
+                cell.datavalue = basecell.datavalue;
+                cell.datatype = basecell.datatype;
+                cell.valuetype = basecell.valuetype;
+                if (cell.datatype == 'f') {
+                  cell.formula = SocialCalc.OffsetFormulaCoords(
+                    basecell.formula,
+                    col - currentClipCol,
+                    row - currentClipRow,
+                  );
+                } else {
+                  cell.formula = basecell.formula;
+                }
+                cell.errors = basecell.errors;
               }
               delete cell.parseinfo;
-              cell.errors = basecell.errors;
               if (basecell.comment) {
                 cell.comment = basecell.comment;
               } else if (cell.comment) {
@@ -18697,6 +18770,40 @@ More comments yet to come...
         );
       }
     }
+    function $coerce_scalar(_target_0, _kind_0) {
+      if (_target_0.$ === 'CoerceText') {
+        if (_kind_0.$ === 'SOpArray') return { $: 'ActRejectValue' };
+        else if (_kind_0.$ === 'SOpLambda') return { $: 'ActRejectValue' };
+        else if (_kind_0.$ === 'SOpOther') return { $: 'ActRejectValue' };
+        else if (_kind_0.$ === 'SOpErr') return { $: 'ActErr' };
+        else if (_kind_0.$ === 'SOpBlank') return { $: 'ActBlank' };
+        else if (_kind_0.$ === 'SOpText') return { $: 'ActKeep' };
+        else return { $: 'ActFormatOrParse' };
+      } else if (_target_0.$ === 'CoerceNum') {
+        if (_kind_0.$ === 'SOpArray') return { $: 'ActRejectValue' };
+        else if (_kind_0.$ === 'SOpLambda') return { $: 'ActRejectValue' };
+        else if (_kind_0.$ === 'SOpOther') return { $: 'ActRejectValue' };
+        else if (_kind_0.$ === 'SOpErr') return { $: 'ActErr' };
+        else if (_kind_0.$ === 'SOpBlank') return { $: 'ActBlank' };
+        else if (_kind_0.$ === 'SOpNum') return { $: 'ActKeep' };
+        else return { $: 'ActFormatOrParse' };
+      } else if (_kind_0.$ === 'SOpArray') return { $: 'ActRejectValue' };
+      else if (_kind_0.$ === 'SOpLambda') return { $: 'ActRejectValue' };
+      else if (_kind_0.$ === 'SOpOther') return { $: 'ActRejectValue' };
+      else if (_kind_0.$ === 'SOpErr') return { $: 'ActErr' };
+      else if (_kind_0.$ === 'SOpBlank') return { $: 'ActBlank' };
+      else if (_kind_0.$ === 'SOpText') return { $: 'ActKeep' };
+      else return { $: 'ActFormatOrParse' };
+    }
+    function $variadic_item_action(_kind_0) {
+      if (_kind_0.$ === 'SOpArray') return { $: 'VarFlatten' };
+      else if (_kind_0.$ === 'SOpLambda') return { $: 'VarRejectValue' };
+      else if (_kind_0.$ === 'SOpOther') return { $: 'VarRejectValue' };
+      else if (_kind_0.$ === 'SOpText') return { $: 'VarScalar' };
+      else if (_kind_0.$ === 'SOpNum') return { $: 'VarScalar' };
+      else if (_kind_0.$ === 'SOpBlank') return { $: 'VarScalar' };
+      else return { $: 'VarScalar' };
+    }
     function $Bool_and(_a_0, _b_0) {
       if (_a_0) return _b_0;
       else return !1;
@@ -18978,6 +19085,8 @@ More comments yet to come...
           ),
         2,
       ),
+      coerce_scalar: run_lib((a0, a1) => run_loop($coerce_scalar(a0, a1)), 2),
+      variadic_item_action: run_lib((a0) => run_loop($variadic_item_action(a0)), 1),
     };
   })();
 
@@ -20563,7 +20672,8 @@ More comments yet to come...
           list.push(cell.datavalue);
         }
       };
-      var triggerTimeCellId = SocialCalc.Formula.PlainCoord(operand[0].value);
+      var triggerTimeCellId =
+        typeof operand[0].value === 'string' ? SocialCalc.Formula.PlainCoord(operand[0].value) : '';
       var currentTriggerTimeList = [];
       if (operand[0].type == 'range') {
         let rangeinfo = SocialCalc.Formula.DecodeRangeParts(sheet, triggerTimeCellId);
@@ -20900,7 +21010,8 @@ More comments yet to come...
     var sumsq = 0;
     while (foperand.length > 0) {
       value1 = operand_value_and_type(sheet, foperand);
-      if (value1.type == 'array') {
+      var seriesAction = ArrayShapeKernel.variadic_item_action(classifyScalarOpKind(value1.type));
+      if (seriesAction.$ == 'VarFlatten') {
         var arr = value1.value;
         for (var ar = arr.rows - 1; ar >= 0; ar--) {
           for (var ac = arr.cols - 1; ac >= 0; ac--) {
@@ -20911,6 +21022,14 @@ More comments yet to come...
             });
           }
         }
+        continue;
+      }
+      if (seriesAction.$ == 'VarRejectValue') {
+        if (fname == 'CONCAT' || fname == 'CONCATENATE') {
+          PushOperand('e#VALUE!', 0);
+          return;
+        }
+        if (resulttypesum.charAt(0) != 'e') resulttypesum = 'e#VALUE!';
         continue;
       }
       t = value1.type.charAt(0);
@@ -26254,12 +26373,21 @@ More comments yet to come...
   FormulaMut.TextFormatToPlainText = function (html) {
     return html.replace(/&nbsp;/g, ' ').replace(/<[^>]*>/g, '');
   };
+  const AS_COERCE_TEXT_FORMAT = { $: 'CoerceTextFormat' };
   FormulaMut.TextFunction = function (fname, operand, foperand, sheet) {
     var scf = SocialCalc.Formula;
     var scfn = SocialCalc.FormatNumber;
     var value = scf.OperandValueAndType(sheet, foperand);
-    if (value.type.charAt(0) == 'e') {
+    var valAction = ArrayShapeKernel.coerce_scalar(
+      AS_COERCE_TEXT_FORMAT,
+      classifyScalarOpKind(value.type),
+    );
+    if (valAction.$ == 'ActErr') {
       scf.PushOperand(operand, value.type, 0);
+      return;
+    }
+    if (valAction.$ == 'ActRejectValue') {
+      scf.PushOperand(operand, 'e#VALUE!', 0);
       return;
     }
     var formatv = scf.OperandAsText(sheet, foperand);
@@ -28737,7 +28865,26 @@ More comments yet to come...
     var scf = SocialCalc.Formula;
     var parts = [];
     while (foperand.length) {
-      var item = scf.OperandAsText(sheet, foperand);
+      var raw = scf.OperandValueAndType(sheet, foperand);
+      if (ArrayShapeKernel.variadic_item_action(classifyScalarOpKind(raw.type)).$ == 'VarFlatten') {
+        var arr = raw.value;
+        for (var ar = arr.rows - 1; ar >= 0; ar--) {
+          for (var ac = arr.cols - 1; ac >= 0; ac--) {
+            var cell = arr.cells[ar][ac];
+            foperand.push({
+              type: cell.type,
+              value: cell.value,
+            });
+          }
+        }
+        continue;
+      }
+      var item = scf.OperandAsText(sheet, [
+        {
+          type: raw.type,
+          value: raw.value,
+        },
+      ]);
       if (item.type.charAt(0) == 'e') {
         return {
           type: item.type,
@@ -30759,21 +30906,43 @@ More comments yet to come...
     }
     return result;
   };
+  const AS_COERCE_TEXT = { $: 'CoerceText' };
+  const AS_COERCE_NUM = { $: 'CoerceNum' };
+  const AS_SOP_TEXT = { $: 'SOpText' };
+  const AS_SOP_NUM = { $: 'SOpNum' };
+  const AS_SOP_BLANK = { $: 'SOpBlank' };
+  const AS_SOP_ERR = { $: 'SOpErr' };
+  const AS_SOP_ARRAY = { $: 'SOpArray' };
+  const AS_SOP_LAMBDA = { $: 'SOpLambda' };
+  const AS_SOP_OTHER = { $: 'SOpOther' };
+  function classifyScalarOpKind(type) {
+    if (type == 'array') return AS_SOP_ARRAY;
+    if (type == 'lambda') return AS_SOP_LAMBDA;
+    var lead = type.charAt(0);
+    if (lead == 't') return AS_SOP_TEXT;
+    if (lead == 'n') return AS_SOP_NUM;
+    if (lead == 'b') return AS_SOP_BLANK;
+    if (lead == 'e') return AS_SOP_ERR;
+    return AS_SOP_OTHER;
+  }
   FormulaOperandMut.OperandAsNumber = function (sheet, operand) {
-    var t, valueinfo;
+    var valueinfo;
     var operandinfo = SocialCalc.Formula.OperandValueAndType(sheet, operand);
-    t = operandinfo.type.charAt(0);
-    if (operandinfo.type == 'lambda') {
+    var action = ArrayShapeKernel.coerce_scalar(
+      AS_COERCE_NUM,
+      classifyScalarOpKind(operandinfo.type),
+    );
+    if (action.$ == 'ActRejectValue') {
       operandinfo.value = 0;
       operandinfo.type = 'e#VALUE!';
       return operandinfo;
     }
-    if (t == 'n') {
+    if (action.$ == 'ActKeep') {
       operandinfo.value = operandinfo.value - 0;
-    } else if (t == 'b') {
+    } else if (action.$ == 'ActBlank') {
       operandinfo.type = 'n';
       operandinfo.value = 0;
-    } else if (t == 'e') {
+    } else if (action.$ == 'ActErr') {
       operandinfo.value = 0;
     } else {
       valueinfo = SocialCalc.DetermineValueType
@@ -30793,28 +30962,27 @@ More comments yet to come...
     return operandinfo;
   };
   FormulaOperandMut.OperandAsText = function (sheet, operand) {
-    var t;
     var operandinfo = SocialCalc.Formula.OperandValueAndType(sheet, operand);
-    t = operandinfo.type.charAt(0);
-    if (operandinfo.type == 'lambda') {
+    var action = ArrayShapeKernel.coerce_scalar(
+      AS_COERCE_TEXT,
+      classifyScalarOpKind(operandinfo.type),
+    );
+    if (action.$ == 'ActRejectValue') {
       operandinfo.value = '';
       operandinfo.type = 'e#VALUE!';
       return operandinfo;
     }
-    if (t == 't') {
-    } else if (t == 'n') {
+    if (action.$ == 'ActKeep') {
+    } else if (action.$ == 'ActFormatOrParse') {
       operandinfo.value = SocialCalc.format_number_for_display
         ? SocialCalc.format_number_for_display(operandinfo.value, operandinfo.type, '')
         : (operandinfo.value = operandinfo.value + '');
       operandinfo.type = 't';
-    } else if (t == 'b') {
+    } else if (action.$ == 'ActBlank') {
       operandinfo.value = '';
       operandinfo.type = 't';
-    } else if (t == 'e') {
-      operandinfo.value = '';
     } else {
-      operandinfo.value = operandinfo.value + '';
-      operandinfo.type = 't';
+      operandinfo.value = '';
     }
     return operandinfo;
   };

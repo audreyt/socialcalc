@@ -63,6 +63,8 @@ declare namespace SpillPivotKernelTypes {
   };
 
   export type MutationDecision = { $: "MutAllow" } | { $: "MutSpillErr" } | { $: "MutPivotErr" };
+
+  export type CellEditDecision = { $: "CellEditAllow" } | { $: "CellEditLocked" };
 }
 
 interface SpillPivotKernelApi {
@@ -129,6 +131,12 @@ interface SpillPivotKernelApi {
     flags: SpillPivotKernelTypes.List<SpillPivotKernelTypes.MutationFlag>,
     block_anchors: boolean,
   ) => SpillPivotKernelTypes.MutationDecision;
+  readonly classify_cell_edit: (
+    sheet_protected: boolean,
+    cell_readonly: boolean,
+    cell_unlocked: boolean,
+    is_lock_meta_attr: boolean,
+  ) => SpillPivotKernelTypes.CellEditDecision;
 }
 
 declare const SpillPivotKernel: SpillPivotKernelApi;

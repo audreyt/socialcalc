@@ -26,10 +26,11 @@ const fromList = <T>(list: ArrayShapeKernelTypes.List<T>): T[] => {
   return out;
 };
 
-test("ArrayShapeKernel exposes exactly the twelve planned exports", () => {
+test("ArrayShapeKernel exposes exactly the fourteen planned exports", () => {
   const kernel = loadKernel();
   expect(Object.keys(kernel).sort()).toEqual([
     "choose_indices",
+    "coerce_scalar",
     "expand_is_src",
     "plan_expand",
     "plan_rect",
@@ -40,6 +41,7 @@ test("ArrayShapeKernel exposes exactly the twelve planned exports", () => {
     "tocol_filter",
     "transpose_dims",
     "transpose_pos",
+    "variadic_item_action",
     "wrap_slot",
   ]);
 });
