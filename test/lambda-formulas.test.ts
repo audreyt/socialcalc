@@ -409,7 +409,8 @@ describe("LAMBDA", () => {
     const map = (size: number) => `SUM(MAP(SEQUENCE(${size}),LAMBDA(x,${"x+".repeat(64)}x)))`;
     expect((await evalFormula(SC, sheet, map(20000))).type).toBe("e#NUM!");
     expect(await evalFormula(SC, sheet, map(2))).toMatchObject({ type: "n", value: 195 });
-  });
+    // Spends the whole step budget; slow once coverage or mutation instruments it.
+  }, 60_000);
 
   test("calling an undefined name as a function is #VALUE!/incorrect-args, not #NAME?", async () => {
     const SC = await loadSocialCalc();

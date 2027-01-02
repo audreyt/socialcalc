@@ -165,6 +165,7 @@ function run(env: NodeJS.ProcessEnv = {}) {
   return { status: result.status, log: result.stdout + result.stderr };
 }
 
+// Each test starts a Node process per matrix leg, which takes seconds on a CI runner.
 test("runs the release legs in order with their full owned tests despite exploratory overrides", () => {
   const result = run({
     MUTATE_SCOPE: "critical",
@@ -177,7 +178,7 @@ test("runs the release legs in order with their full owned tests despite explora
     GITHUB_ACTIONS: "true",
   });
   expect(result.status, result.log).toBe(0);
-});
+}, 30_000);
 
 test("zero-exit legs cannot hide missing local shards, insufficient counts or a merged score regression", () => {
   const missing = "socialcalc-3-shard-1";
@@ -217,7 +218,7 @@ test("zero-exit legs cannot hide missing local shards, insufficient counts or a 
   expect(result.log).toMatch(
     new RegExp(`FAIL\\s+js/formula1\\.ts\\s+0\\.00% \\(floor ${modules["js/formula1.ts"].break}%`),
   );
-});
+}, 30_000);
 
 test("a failed process still fails the command even when it writes a passing report", () => {
   const first = legs[0].slug;
@@ -228,4 +229,4 @@ test("a failed process still fails the command even when it writes a passing rep
   expect(readFileSync(join(cwd, "reports/mutation", last, "mutation.json"), "utf8")).toBe(
     readFileSync(join(cwd, "fixtures", `${last}.json`), "utf8"),
   );
-});
+}, 30_000);
