@@ -504,3 +504,60 @@ describe("fresh parse survivors", () => {
     expect(opcodeOf("A1<>B1")).toBe("N");
   });
 });
+
+// --------------------------------------------------------------------------
+// The spill reference operator: A1#
+// --------------------------------------------------------------------------
+// "#" is a postfix operator only right after a cell. It binds tighter than
+// every other operator, and the operator after it is binary, not unary.
+// Anywhere else "#" starts an error value such as #REF!.
+describe("spill reference operator", () => {
+  const parse = async (formula: string) => {
+    const SC = await loadSocialCalc();
+    const tokens = SC.Formula.ParseFormulaIntoTokens(formula);
+    const polish = SC.Formula.ConvertInfixToPolish(tokens);
+    return {
+      tokens,
+      polish:
+        typeof polish === "string" ? polish : polish.map((i: number) => tokens[i]?.text ?? "start"),
+    };
+  };
+  const cell = (text: string) => ({ text, type: TOKEN_TYPE.coord, opcode: 0 });
+  const op = (text: string) => ({ text, type: TOKEN_TYPE.op, opcode: text });
+
+  test("follows a relative or absolute cell as one operator token", async () => {
+    expect((await parse("A1#")).tokens).toEqual([cell("A1"), op("#")]);
+    expect((await parse("$A$1#")).tokens).toEqual([cell("$A$1"), op("#")]);
+  });
+
+  test("a sign after it is binary", async () => {
+    const one = { text: "1", type: TOKEN_TYPE.num, opcode: 0 };
+    expect((await parse("A1#-1")).tokens).toEqual([cell("A1"), op("#"), op("-"), one]);
+    expect((await parse("A1#+1")).tokens).toEqual([cell("A1"), op("#"), op("+"), one]);
+    expect((await parse("A1%-1")).tokens).toEqual([cell("A1"), op("%"), op("-"), one]);
+  });
+
+  test.each([
+    ["A1#", ["A1", "#"]],
+    ["-A1#", ["A1", "#", "M"]],
+    ["-A1#*2", ["A1", "#", "M", "2", "*"]],
+    ["2*A1#", ["2", "A1", "#", "*"]],
+    ["2^A1#", ["2", "A1", "#", "^"]],
+    ["A1#%", ["A1", "#", "%"]],
+    ["A1#-A2#", ["A1", "#", "A2", "#", "-"]],
+    ["SUM(A1#)", ["start", "A1", "#", "SUM"]],
+    ["Sheet2!A1#", ["start", "SHEET2", "A1", "!", "#"]],
+    ["-A1%", ["A1", "M", "%"]],
+  ])("%s evaluates in the expected order", async (formula, expected) => {
+    expect((await parse(formula)).polish).toEqual(expected);
+  });
+
+  test("does not follow a number, a percentage or nothing", async () => {
+    for (const formula of ["#", "1#", "A1%#"]) {
+      expect((await parse(formula)).polish).toBe("Improperly formed special value");
+    }
+    const name = { text: "#REF!", type: TOKEN_TYPE.name, opcode: 0 };
+    expect((await parse("#REF!")).tokens).toEqual([name]);
+    expect((await parse("A1+#REF!")).tokens).toEqual([cell("A1"), op("+"), name]);
+  });
+});

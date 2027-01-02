@@ -241,9 +241,9 @@ const editorTests = [
 ];
 
 // Range operators, dynamic-array extensions, spill reclaim and locked-cell
-// refusals added in 3.4.0. Each file drives formulas through the operand
-// stack in formula-operand.ts, the functions in formula1.ts and the sheet
-// recalculation and commands in socialcalc-3.ts.
+// refusals added in 3.4.0. Each file drives formulas through the parser in
+// formula-parse.ts, the operand stack in formula-operand.ts, the functions
+// in formula1.ts and the sheet recalculation and commands in socialcalc-3.ts.
 const rangeAndSpillTests = [
   "test/range-operators.test.ts",
   "test/dynamic-array-extensions.test.ts",
@@ -296,6 +296,7 @@ export const testsByFile = {
     ...sheetCoreTests,
     ...differentialTests,
     ...adversarialTests,
+    ...rangeAndSpillTests,
   ],
   "formula-operand.ts": [
     ...formulaOnlyTests,
