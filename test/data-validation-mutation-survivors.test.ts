@@ -151,3 +151,61 @@ describe("DV.RuleCheckPassed fails closed for op='ne' when bounds or inputs are 
     }
   });
 });
+
+describe("validation messages and rule names", () => {
+  test("rule kinds and modes keep the names stored in saved sheets", async () => {
+    const SC = await loadSocialCalc();
+    const DV = SC.DataValidation;
+    expect([
+      DV.RULE_LIST,
+      DV.RULE_NUMBER,
+      DV.RULE_DATE,
+      DV.RULE_TEXT_LENGTH,
+      DV.RULE_CUSTOM,
+      DV.MODE_REJECT,
+      DV.MODE_WARN,
+    ]).toEqual(["list", "number", "date", "textLength", "custom", "reject", "warn"]);
+  });
+
+  test("control characters become single spaces", async () => {
+    const SC = await loadSocialCalc();
+    const bound = SC.DataValidation.BoundErrorMessage;
+    expect(bound("a\u0001b\u001fc\u007fd\n\te")).toEqual({ text: "a b c d e", truncated: false });
+    expect(bound("\u0000\u007f ")).toEqual({ text: "", truncated: false });
+    expect(bound("a!~b")).toEqual({ text: "a!~b", truncated: false });
+  });
+
+  test("a message may have 200 characters, and a longer one ends in dots", async () => {
+    const SC = await loadSocialCalc();
+    const bound = SC.DataValidation.BoundErrorMessage;
+    expect(bound("x".repeat(200))).toEqual({ text: "x".repeat(200), truncated: false });
+    expect(bound("x".repeat(201))).toEqual({ text: "x".repeat(197) + "...", truncated: true });
+  });
+
+  test("a notice says whether its text comes from the sheet's author", async () => {
+    const SC = await loadSocialCalc();
+    const DV = SC.DataValidation;
+    const rule = (errorMessage?: string) => ({
+      kind: "number",
+      allowBlank: true,
+      mode: "reject",
+      errorMessage,
+    });
+    expect(DV.FormatValidationNotice(rule("Use 1 to 9"))).toEqual({
+      text: SC.Constants.s_dvAuthorMessagePrefix + "Use 1 to 9",
+      authorText: "Use 1 to 9",
+      isAuthorMessage: true,
+      truncated: false,
+    });
+    for (const empty of [undefined, "", "\u0001\n"]) {
+      expect(DV.FormatValidationNotice(rule(empty))).toEqual({
+        text: SC.Constants.s_dvDefaultError,
+        authorText: "",
+        isAuthorMessage: false,
+        truncated: false,
+      });
+      expect(DV.DefaultErrorMessage(rule(empty))).toBe(SC.Constants.s_dvDefaultError);
+    }
+    expect(DV.DefaultErrorMessage(rule("Use\n1 to 9"))).toBe("Use 1 to 9");
+  });
+});
