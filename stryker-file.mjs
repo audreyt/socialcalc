@@ -240,6 +240,18 @@ const editorTests = [
   "test/dynamic-array-spill-editor.test.ts",
 ];
 
+// Range operators, dynamic-array extensions, spill reclaim and locked-cell
+// refusals added in 3.4.0. Each file drives formulas through the operand
+// stack in formula-operand.ts, the functions in formula1.ts and the sheet
+// recalculation and commands in socialcalc-3.ts.
+const rangeAndSpillTests = [
+  "test/range-operators.test.ts",
+  "test/dynamic-array-extensions.test.ts",
+  "test/sort-unique-logical-semantics.test.ts",
+  "test/spill-blank-and-structural.test.ts",
+  "test/mythos2-regressions.test.ts",
+];
+
 // Tests that exercise each source module. Keep in sync with the coverage
 // ownership rationale in the header comment above.
 export const testsByFile = {
@@ -276,6 +288,7 @@ export const testsByFile = {
     ...sheetCoreTests,
     ...differentialTests,
     ...adversarialTests,
+    ...rangeAndSpillTests,
   ],
   "formula-parse.ts": [
     ...formulaOnlyTests,
@@ -290,6 +303,7 @@ export const testsByFile = {
     ...sheetCoreTests,
     ...differentialTests,
     ...adversarialTests,
+    ...rangeAndSpillTests,
   ],
   "formula-ref.ts": [
     ...formulaOnlyTests,
@@ -358,6 +372,8 @@ export const testsByFile = {
     "test/lemma-number-parse-facade.test.ts",
     "test/lemma-visibility-facade.test.ts",
     "test/core-spill-pivot.test.ts",
+    ...rangeAndSpillTests,
+    "test/audit-print-chart-hardening.test.ts",
   ],
 
   // Pure pivot-table engine (grouping, aggregation, grid rendering,
@@ -393,6 +409,7 @@ export const testsByFile = {
     "test/chart-svg-render.test.ts",
     "test/chart-undo.test.ts",
     "test/lemma-chart-facade.test.ts",
+    "test/audit-print-chart-hardening.test.ts",
   ],
   "socialcalcpopup.ts": [
     "test/ui-coverage.test.ts",
@@ -493,18 +510,19 @@ export const ALL_MUTATE_FILES = Object.keys(testsByFile).map((f) => `js/${f}`);
 // socialcalc-3: 73.6 + 196.2 + 77.2 min → 2+4+2 legs, optimized jointly.
 // Editor: 179.8; control: 93.7; constants: 65.0. Keep formula1's two short
 // legs (43.8/24.2), moving its cut just past the 7046–7091 block.
+// Cuts were moved in 3.4.0 to the same function ends after lines shifted.
 const shardPlan = {
   "js/socialcalc-3.ts": {
-    cuts: [2760, 5743, 7000, 7243, 7505, 7668, 8008],
+    cuts: [2831, 5849, 7106, 7349, 7611, 7774, 8124],
     minutes: [43.2, 44.3, 37.3, 34.7, 36.5, 46.8, 78.1, 26.1],
   },
   "js/socialcalctableeditor.ts": {
-    cuts: [1376, 3749, 5813],
+    cuts: [1379, 3773, 5932],
     minutes: [43.2, 41.2, 45.7, 49.6],
   },
   "js/socialcalcspreadsheetcontrol.ts": { cuts: [1857], minutes: [61.2, 32.5] },
-  "js/socialcalcconstants.ts": { cuts: [1166], minutes: [58.2, 6.8] },
-  "js/formula1.ts": { cuts: [7091], minutes: [43.8, 24.2] },
+  "js/socialcalcconstants.ts": { cuts: [1170], minutes: [58.2, 6.8] },
+  "js/formula1.ts": { cuts: [7518], minutes: [43.8, 24.2] },
 };
 
 export const MUTATION_SHARDS = Object.fromEntries(

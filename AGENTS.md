@@ -639,11 +639,11 @@ five. `mutationMatrixLegs()` lists longer estimated legs first; CI runs at
 most 20 concurrently (`timeout-minutes: 360` per leg). Each cut below is the
 last line of a shard; the final shard ends at EOF.
 
-- `js/socialcalc-3.ts` (8 shards): 2760, 5743, 7000, 7243, 7505, 7668, 8008.
-- `js/socialcalctableeditor.ts` (4): 1376, 3749, 5813.
+- `js/socialcalc-3.ts` (8 shards): 2831, 5849, 7106, 7349, 7611, 7774, 8124.
+- `js/socialcalctableeditor.ts` (4): 1379, 3773, 5932.
 - `js/socialcalcspreadsheetcontrol.ts` (2): 1857.
-- `js/socialcalcconstants.ts` (2): 1166.
-- `js/formula1.ts` (2): 7091.
+- `js/socialcalcconstants.ts` (2): 1170.
+- `js/formula1.ts` (2): 7518.
 
 Shard evidence:
 
